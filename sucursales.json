@@ -1,0 +1,122 @@
+[
+  {
+    "id": 1,
+    "Sucursal": "Arica",
+    "Direccion Instalacion": "Santa Maria N° 1115",
+    "Ciudad": "Arica - Chile"
+  },
+  {
+    "id": 2,
+    "Sucursal": "Iquique",
+    "Direccion Instalacion": "Amunategui N° 65",
+    "Ciudad": "Iquieu - Chile"
+  },
+  {
+    "id": 3,
+    "Sucursal": "Calama",
+    "Direccion Instalacion": "Aconcagua N°2690",
+    "Ciudad": "Calama - Chile"
+  },
+  {
+    "id": 4,
+    "Sucursal": "Antofagasta",
+    "Direccion Instalacion": "Acantatita 424",
+    "Ciudad": "Antofagasta - Chile"
+  },
+  {
+    "id": 5,
+    "Sucursal": "Copiapo",
+    "Direccion Instalacion": "Av. Panamericana Acceso Sur N° 200 local A-15",
+    "Ciudad": "Copiapo - Chile"
+  },
+  {
+    "id": 6,
+    "Sucursal": "Salamanca",
+    "Direccion Instalacion": "Blas Vial N° 100",
+    "Ciudad": "Salamanca - Chile"
+  },
+  {
+    "id": 7,
+    "Sucursal": "La Serena",
+    "Direccion Instalacion": "El Trapiche N° 1221, Barrio Industrial",
+    "Ciudad": "Coquimbo - Chile"
+  },
+  {
+    "id": 8,
+    "Sucursal": "Los Andes",
+    "Direccion Instalacion": "Av. Circunvalación Juan Pablo II N° 601",
+    "Ciudad": "Los Andes - Chile"
+  },
+  {
+    "id": 9,
+    "Sucursal": "Viña Del Mar",
+    "Direccion Instalacion": "Limache N° 3132, Sector El Salto",
+    "Ciudad": "Viañ del - Mar"
+  },
+  {
+    "id": 10,
+    "Sucursal": "Rancagua",
+    "Direccion Instalacion": "Av. Cachapoal N° 1179, Sito 21-B",
+    "Ciudad": "Rancagua - Chile"
+  },
+  {
+    "id": 11,
+    "Sucursal": "Talca",
+    "Direccion Instalacion": "Siete Oriente N° 1599",
+    "Ciudad": "Talca - Chile"
+  },
+  {
+    "id": 12,
+    "Sucursal": "Concepcion",
+    "Direccion Instalacion": "Av. Comodoro Parraguez N° 3054",
+    "Ciudad": "Concepcion - Chile"
+  },
+  {
+    "id": 13,
+    "Sucursal": "Los Angeles",
+    "Direccion Instalacion": "Av. Las Industrias N° 10445, Local 4",
+    "Ciudad": "Los Angeles - Chile"
+  },
+  {
+    "id": 14,
+    "Sucursal": "Temuco",
+    "Direccion Instalacion": "Av. Las Rosas 104, Población Imperial",
+    "Ciudad": "Temuco - Chile"
+  },
+  {
+    "id": 15,
+    "Sucursal": "Puerto Montt",
+    "Direccion Instalacion": "Palermo N° 2011, Bodega 9",
+    "Ciudad": "Puerto Montt - Chile"
+  },
+  {
+    "id": 16,
+    "Sucursal": "Punta Arenas",
+    "Direccion Instalacion": "Av. Enrique Abello N° 01249",
+    "Ciudad": "Punta Arenas - Chile"
+  },
+  {
+    "id": 17,
+    "Sucursal": "Valle Grande",
+    "Direccion Instalacion": "Av. El Roble 970 Bodega10/11, Lampa",
+    "Ciudad": "Santiago - Chile"
+  },
+  {
+    "id": 18,
+    "Sucursal": "Quilicura",
+    "Direccion Instalacion": "Av. El Roble 970 Bodega3, Lampa",
+    "Ciudad": "Santiago - Chile"
+  },
+  {
+    "id": 19,
+    "Sucursal": "Santa Rosa",
+    "Direccion Instalacion": "Av. Santa Rosa 5220, San Joaquín",
+    "Ciudad": "Santiago - Chile"
+  },
+  {
+    "id": 20,
+    "Sucursal": "PERU",
+    "Direccion Instalacion": "Av. Manuel Olguín 211, Of 903",
+    "Ciudad": "Lima - Perú"
+  }
+]

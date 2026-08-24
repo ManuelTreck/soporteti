@@ -1,0 +1,32 @@
+PASOS PARA ACTIVAR LOGIN EN EL PROYECTO
+
+1) Copia estos archivos en la carpeta principal del proyecto soporte:
+   - login.php
+   - logout.php
+   - auth.php
+   - sidebar.php
+
+2) En phpMyAdmin, entra a la base de datos soporte y ejecuta:
+   crear_tabla_login.sql
+
+3) Credenciales iniciales:
+   admin / Admin1234
+   soporte1 / Soporte1234
+   soporte2 / Soporte1234
+
+4) En cada página protegida agrega arriba de todo, antes de cualquier HTML:
+
+   require 'auth.php';
+
+   Ejemplo si ya tienes conexion.php:
+
+   <?php
+   require 'conexion.php';
+   require 'auth.php';
+   ?>
+
+5) En cada página donde aparece la barra lateral, deja:
+
+   <?php include 'sidebar.php'; ?>
+
+6) Para cerrar sesión, usa logout.php. El sidebar ya trae el botón Cerrar sesión.

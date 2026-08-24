@@ -1,0 +1,107 @@
+[
+    {
+        "id": 115,
+        "nombre": "SW-TRECK-VALLE06",
+        "modelo": "EdgeSwitch 24 250W",
+        "tipo_equipo": "Switch",
+        "nivel": 3
+    },
+    {
+        "id": 116,
+        "nombre": "SW-TRECK-VALLE02",
+        "modelo": "EdgeSwitch 24 250W",
+        "tipo_equipo": "Switch",
+        "nivel": 3
+    },
+    {
+        "id": 117,
+        "nombre": "SW-TRECK-VALLE01",
+        "modelo": "EdgeSwitch 24 250W",
+        "tipo_equipo": "Switch",
+        "nivel": 3
+    },
+    {
+        "id": 118,
+        "nombre": "SW-TRECK-VALLE03",
+        "modelo": "EdgeSwitch 24 250W",
+        "tipo_equipo": "Switch",
+        "nivel": 3
+    },
+    {
+        "id": 119,
+        "nombre": "SW-TRECK-VALLE04",
+        "modelo": "EdgeSwitch 24 250W",
+        "tipo_equipo": "Switch",
+        "nivel": 3
+    },
+    {
+        "id": 120,
+        "nombre": "SW-TRECK-VALLE05",
+        "modelo": "EdgeSwitch 24 250W",
+        "tipo_equipo": "Switch",
+        "nivel": 3
+    },
+    {
+        "id": 147,
+        "nombre": "UDM-Pro Treck",
+        "modelo": "UDM-Pro",
+        "tipo_equipo": "Router",
+        "nivel": 2
+    },
+    {
+        "id": 154,
+        "nombre": "SW-OFC-DESPACHO",
+        "modelo": "USW-16-PoE",
+        "tipo_equipo": "Switch",
+        "nivel": 3
+    },
+    {
+        "id": 155,
+        "nombre": "SW-ADMINISTRACION1",
+        "modelo": "USW-Pro-24-PoE",
+        "tipo_equipo": "Switch",
+        "nivel": 3
+    },
+    {
+        "id": 156,
+        "nombre": "SW-ADMINISTRACION2",
+        "modelo": "USW-Pro-24-PoE",
+        "tipo_equipo": "Switch",
+        "nivel": 3
+    },
+    {
+        "id": 157,
+        "nombre": "SW-CORE",
+        "modelo": "USW-16-PoE",
+        "tipo_equipo": "Switch",
+        "nivel": 3
+    },
+    {
+        "id": 158,
+        "nombre": "SW-DISTRIBUCION",
+        "modelo": "USW-16-PoE",
+        "tipo_equipo": "Switch",
+        "nivel": 3
+    },
+    {
+        "id": 159,
+        "nombre": "SW--BODEGA-CASETA",
+        "modelo": "US-24-G1",
+        "tipo_equipo": "Switch",
+        "nivel": 3
+    },
+    {
+        "id": 160,
+        "nombre": "SW-BODEGA-FONDO",
+        "modelo": "USW-16-PoE",
+        "tipo_equipo": "Switch",
+        "nivel": 3
+    },
+    {
+        "id": 162,
+        "nombre": "SW-DESPACHO",
+        "modelo": "USW-16-PoE",
+        "tipo_equipo": "Switch",
+        "nivel": 3
+    }
+]

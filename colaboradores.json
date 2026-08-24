@@ -1,0 +1,2270 @@
+[
+  {
+    "Nombre": "AGUSTIN MOORE INFANTE",
+    "Cargo": "GERENTE TECNICO",
+    "CC": "GERENCIA DE NEGOCIOS",
+    "null": null,
+    "id": 1
+  },
+  {
+    "Nombre": "ALBERTO ORLANDO GUZMAN MOLINA",
+    "Cargo": "PREVENCIONISTA DE RIESGOS",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 2
+  },
+  {
+    "Nombre": "ALEJANDRA DEL PILAR  BUSTAMANTE MELO",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL VIÑA DEL MAR",
+    "null": null,
+    "id": 3
+  },
+  {
+    "Nombre": "KRISHNA GERALDINE LEYTON  GODOY",
+    "Cargo": "ASISTENTE ADMINISTRATIVO",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 4
+  },
+  {
+    "Nombre": "ALEJANDRO MANUEL OLMOS RIVERA",
+    "Cargo": "DISEÑADOR GRAFICO AUDIOVISUAL",
+    "CC": "GERENCIA DE NEGOCIOS",
+    "null": null,
+    "id": 5
+  },
+  {
+    "Nombre": "ALEJANDRO RAUL ARISMENDI  GONZALEZ",
+    "Cargo": "ASISTENTE DE VENTAS",
+    "CC": "SUCURSAL PUNTA ARENAS",
+    "null": null,
+    "id": 6
+  },
+  {
+    "Nombre": "ALFREDO ALBERTO GEORGE MONTERO",
+    "Cargo": "GERENTE DE VENTAS",
+    "CC": "GERENCIA COMERCIAL",
+    "null": null,
+    "id": 7
+  },
+  {
+    "Nombre": "ALLYSON DENISE  URTUBIA  VILLAGRAN ",
+    "Cargo": "DISEÑADOR GRAFICO",
+    "CC": "GERENCIA DE NEGOCIOS",
+    "null": null,
+    "id": 8
+  },
+  {
+    "Nombre": "ALVARO BASTIAN EADE  HERNANDEZ",
+    "Cargo": "JEFE BODEGA CONCEPCION",
+    "CC": "SUCURSAL CONCEPCION",
+    "null": null,
+    "id": 9
+  },
+  {
+    "Nombre": "ANA KAREN HUENUQUEO CANCINO",
+    "Cargo": "ASISTENTE ADMINISTRATIVO",
+    "CC": "SUCURSAL PUERTO MONTT",
+    "null": null,
+    "id": 10
+  },
+  {
+    "Nombre": "ANDREA JESUS  COFRE  LEYTON ",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "GERENCIA DE NEGOCIOS",
+    "null": null,
+    "id": 11
+  },
+  {
+    "Nombre": "ANDREA SOLANGE JIMENEZ GALVEZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL COPIAPO",
+    "null": null,
+    "id": 12
+  },
+  {
+    "Nombre": "ANDREA XIMENA VARGAS BARRERA",
+    "Cargo": "EJECUTIVO SALA DE VENTAS",
+    "CC": "SUCURSAL SANTIAGO",
+    "null": null,
+    "id": 13
+  },
+  {
+    "Nombre": "ANDREA YAMILE BARRIOS SOTO",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL VIÑA DEL MAR",
+    "null": null,
+    "id": 14
+  },
+  {
+    "Nombre": "ANDRES ALEJANDRO ARELLANO CARDENAS",
+    "Cargo": "JEFE DE CENTRO DE DISTRIBUCION LAMPA",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 15
+  },
+  {
+    "Nombre": "ANDRES ALEJANDRO ORTEGA FUENTES",
+    "Cargo": "JEFE DE LOGISTICA",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 16
+  },
+  {
+    "Nombre": "ANDRES GERARDO SILVA BUSTOS",
+    "Cargo": "ASISTENTE FACTURACION",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 17
+  },
+  {
+    "Nombre": "ANGELY PIERA QUISPE POMASONCCO",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL IQUIQUE",
+    "null": null,
+    "id": 18
+  },
+  {
+    "Nombre": "ANGIE CAMILA PEREZ VENEGAS",
+    "Cargo": "EJECUTIVA DE DISTRIBUCION Y ABASTECIMIENTO",
+    "CC": "PLANIFICACION Y COMPRAS",
+    "null": null,
+    "id": 19
+  },
+  {
+    "Nombre": "ARIANA MARIUSKA CACERES TORRES",
+    "Cargo": "EJECUTIVA COBRANZA",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 20
+  },
+  {
+    "Nombre": "BENIGMAR PATRICIA MEDINA FUENMAYOR",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL CONCEPCION",
+    "null": null,
+    "id": 21
+  },
+  {
+    "Nombre": "BENJAMIN ANDRES DIAZ MOLINA",
+    "Cargo": "SUPERVISOR DE RECEPCION Y DESPACHO",
+    "CC": "OPERACIONES Y LOGISTICA",
+    "null": null,
+    "id": 22
+  },
+  {
+    "Nombre": "BENJAMIN MAXIMILIANO HENRIQUEZ ORDENES",
+    "Cargo": "INFORMATICA",
+    "CC": "TI",
+    "null": null,
+    "id": 23
+  },
+  {
+    "Nombre": "BENJAMIN OLIVER CARDENAS  AGUILAR",
+    "Cargo": "ASISTENTE DE VENTAS",
+    "CC": "SUCURSAL PUNTA ARENAS",
+    "null": null,
+    "id": 24
+  },
+  {
+    "Nombre": "BERNARDO ENRIQUE GOMEZ LEON",
+    "Cargo": "JUNIOR-CHOFER",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 25
+  },
+  {
+    "Nombre": "CAMILA FERNANDA MUÑOZ LEMUS",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL LA SERENA",
+    "null": null,
+    "id": 26
+  },
+  {
+    "Nombre": "CAMILO ANTONIO VILLARROEL ARDILES",
+    "Cargo": "JEFE BODEGA",
+    "CC": "SUCURSAL IQUIQUE",
+    "null": null,
+    "id": 27
+  },
+  {
+    "Nombre": "CAREN ALEJANDRA VALLEJO ROJAS",
+    "Cargo": "GERENTE SUCURSAL",
+    "CC": "SUCURSAL COPIAPO",
+    "null": null,
+    "id": 28
+  },
+  {
+    "Nombre": "CARLOS DANIEL DIAZ RODRIGUEZ",
+    "Cargo": "ENCARGADO DE RECEPCION",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 29
+  },
+  {
+    "Nombre": "CARLOS EUGENIO  LEIVA  PAINEVILO ",
+    "Cargo": "GERENTE SUCURSAL",
+    "CC": "SUCURSAL CALAMA",
+    "null": null,
+    "id": 30
+  },
+  {
+    "Nombre": "CARLOS FELIPE IÑIGUEZ COUSIÑO",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 31
+  },
+  {
+    "Nombre": "CARLOS HUMBERTO ALVAREZ AGUILERA",
+    "Cargo": "ASISTENTE FACTURACION",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 32
+  },
+  {
+    "Nombre": "CARLOS HUMBERTO SILVA THOMPSON",
+    "Cargo": "ENCARGADO  DE INFORMATICA",
+    "CC": "TI",
+    "null": null,
+    "id": 33
+  },
+  {
+    "Nombre": "PAULA ALEXANDRA PIZARRO ROMERO",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 34
+  },
+  {
+    "Nombre": "CARLOS RODRIGO  YAÑEZ JARA",
+    "Cargo": "GERENTE SUCURSAL",
+    "CC": "SUCURSAL LOS ANGELES",
+    "null": null,
+    "id": 35
+  },
+  {
+    "Nombre": "CARMEN GLORIA MONSALVE VASQUEZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL LOS ANGELES",
+    "null": null,
+    "id": 36
+  },
+  {
+    "Nombre": "CAROLINA ANDREA VILLEGAS CARDENAS",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL PUNTA ARENAS",
+    "null": null,
+    "id": 37
+  },
+  {
+    "Nombre": "CAROLINA GOMEZ CAMUS",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL VIÑA DEL MAR",
+    "null": null,
+    "id": 38
+  },
+  {
+    "Nombre": "CATALINA ANDREA MENDOZA ALVAREZ",
+    "Cargo": "DISEÑADOR GRAFICO",
+    "CC": "GERENCIA DE NEGOCIOS",
+    "null": null,
+    "id": 39
+  },
+  {
+    "Nombre": "CATALINA FRANCISCA  VILLAVICENCIO FERNANDEZ",
+    "Cargo": "ANALISTA  DE RECURSOS HUMANOS",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 40
+  },
+  {
+    "Nombre": "CECILIA MAGDALENA HERRERA RIQUELME",
+    "Cargo": "ASISTENTE ADMINISTRATIVO",
+    "CC": "SUCURSAL TALCA",
+    "null": null,
+    "id": 41
+  },
+  {
+    "Nombre": "CESAR ANDRES VARAS HERNANDO",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL CALAMA",
+    "null": null,
+    "id": 42
+  },
+  {
+    "Nombre": "CHRISTIAN ANDRES VIDAL  VALDIVIA",
+    "Cargo": "ASISTENTE CONTABLE",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 43
+  },
+  {
+    "Nombre": "CLAUDIA ANDREA SEPULVEDA LETELIER",
+    "Cargo": "GERENTE SUCURSAL",
+    "CC": "SUCURSAL TALCA",
+    "null": null,
+    "id": 44
+  },
+  {
+    "Nombre": "CLAUDIA DEL PILAR CANTILLANA FARIAS",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL QUILICURA",
+    "null": null,
+    "id": 45
+  },
+  {
+    "Nombre": "CLAUDIA EDITH FLORES CHANDIA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL LOS ANDES",
+    "null": null,
+    "id": 46
+  },
+  {
+    "Nombre": "CLAUDIA EUGENIA LICUIME CRUZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL CALAMA",
+    "null": null,
+    "id": 47
+  },
+  {
+    "Nombre": "CLAUDIA PATRICIA ARENAS ROA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL TALCA",
+    "null": null,
+    "id": 48
+  },
+  {
+    "Nombre": "CLAUDIO ANDRES TORO BARRA",
+    "Cargo": "PLANNER SENIOR",
+    "CC": "PLANIFICACION Y COMPRAS",
+    "null": null,
+    "id": 49
+  },
+  {
+    "Nombre": "CLAUDIO PATRICIO NARVAEZ  OLIVARES",
+    "Cargo": "JEFE BODEGA",
+    "CC": "SUCURSAL LA SERENA",
+    "null": null,
+    "id": 50
+  },
+  {
+    "Nombre": "CLAUDIO PATRICIO ORTEGA PEREZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL TEMUCO",
+    "null": null,
+    "id": 51
+  },
+  {
+    "Nombre": "CONSTANZA PAZ NOVOA  VERGARA",
+    "Cargo": "SUBGERENTE DE MARKETING",
+    "CC": "ECOMMERCE",
+    "null": null,
+    "id": 52
+  },
+  {
+    "Nombre": "CRISTIAN ALEJANDRO GALLEGUILLOS AMARO",
+    "Cargo": "ASISTENTE CONTABLE",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 53
+  },
+  {
+    "Nombre": "CRISTIAN ANDRES CONTRERAS ULLOA",
+    "Cargo": "GERENTE DE RECURSOS HUMANOS",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 54
+  },
+  {
+    "Nombre": "CRISTIAN DIEGO LANDIVAR CESPEDES",
+    "Cargo": "JEFE BODEGA",
+    "CC": "SUCURSAL ARICA",
+    "null": null,
+    "id": 55
+  },
+  {
+    "Nombre": "CRISTIAN EMILIO  URIBE HENRIQUEZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL CONCEPCION",
+    "null": null,
+    "id": 56
+  },
+  {
+    "Nombre": "CRISTIAN MAURICIO ABARCA  REYES",
+    "Cargo": "GERENTE SUCURSAL",
+    "CC": "SUCURSAL CONCEPCION",
+    "null": null,
+    "id": 57
+  },
+  {
+    "Nombre": "CRISTIAN RAUL VARGAS MANSILLA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL PUNTA ARENAS",
+    "null": null,
+    "id": 58
+  },
+  {
+    "Nombre": "CRISTINA ANDREA BAEZA PEÑALOZA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 59
+  },
+  {
+    "Nombre": "CRISTINA BEATRIZ ZEPEDA CABEZAS",
+    "Cargo": "ANALISTA DE COMPRA NACIONAL",
+    "CC": "PLANIFICACION Y COMPRAS",
+    "null": null,
+    "id": 60
+  },
+  {
+    "Nombre": "CRISTOBAL ALEJANDRO BERRIOS AVILES",
+    "Cargo": "ADMINISTRATIVO DEVOLUCION Y DESPACHO",
+    "CC": "OPERACIONES Y LOGISTICA",
+    "null": null,
+    "id": 61
+  },
+  {
+    "Nombre": "CRISTOBAL ANDRES CASTILLO OLMEDO",
+    "Cargo": "ADMINISTRATIVO ECOMMERCE",
+    "CC": "ECOMMERCE",
+    "null": null,
+    "id": 62
+  },
+  {
+    "Nombre": "CRISTOBAL BENJAMIN MUÑOZ QUEZADA",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL TEMUCO",
+    "null": null,
+    "id": 63
+  },
+  {
+    "Nombre": "CYNTHIA CAROLINA CACERES BARROS",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 64
+  },
+  {
+    "Nombre": "DANIELA EMILIA ARENAS  HERRERA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL COPIAPO",
+    "null": null,
+    "id": 65
+  },
+  {
+    "Nombre": "DANIELA FERNANDA SOLIS MANRIQUEZ",
+    "Cargo": "ADMINISTRATIVO DEVOLUCION Y DESPACHO",
+    "CC": "OPERACIONES Y LOGISTICA",
+    "null": null,
+    "id": 66
+  },
+  {
+    "Nombre": "DANNY ALEJANDRA  GONZALEZ  TAPIA",
+    "Cargo": "COORDINADOR COMERCIAL",
+    "CC": "SUCURSAL RANCAGUA",
+    "null": null,
+    "id": 67
+  },
+  {
+    "Nombre": "DAVID ISAAC CABELLO HIDALGO",
+    "Cargo": "ENCARGADO DE RECEPCION",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 68
+  },
+  {
+    "Nombre": "DAVID OSVALDO ROJAS ARRAÑO",
+    "Cargo": "GERENTE SUCURSAL",
+    "CC": "SUCURSAL SALAMANCA",
+    "null": null,
+    "id": 69
+  },
+  {
+    "Nombre": "DENISE EUGENIA ZUÑIGA MALDONADO",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL PUERTO MONTT",
+    "null": null,
+    "id": 70
+  },
+  {
+    "Nombre": "DIEGO ANDRES  HINOSTROZA  CABRERA ",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "ECOMMERCE",
+    "null": null,
+    "id": 71
+  },
+  {
+    "Nombre": "DIEGO ARNALDO FUENTES FERNANDEZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL PUNTA ARENAS",
+    "null": null,
+    "id": 72
+  },
+  {
+    "Nombre": "DIEGO JESUS HERNANDEZ SENIOR",
+    "Cargo": "JEFE BODEGA",
+    "CC": "SUCURSAL RANCAGUA",
+    "null": null,
+    "id": 73
+  },
+  {
+    "Nombre": "EDUARDO ARTURO VICTORIANO AVENDAÑO",
+    "Cargo": "GERENTE SUCURSAL",
+    "CC": "SUCURSAL PUERTO MONTT",
+    "null": null,
+    "id": 74
+  },
+  {
+    "Nombre": "EDUARDO EMILIO ACUÑA CONTRERAS",
+    "Cargo": "JEFE BODEGA",
+    "CC": "SUCURSAL CALAMA",
+    "null": null,
+    "id": 75
+  },
+  {
+    "Nombre": "EDUARDO JAVIER ALVAREZ ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 76
+  },
+  {
+    "Nombre": "EDUARDO JOSÉ SALAZAR RAMÍREZ",
+    "Cargo": "SUPERVISOR DE INVENTARIO",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 77
+  },
+  {
+    "Nombre": "EILYN NATHALI RAMIREZ BENCOMO",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL TALCA",
+    "null": null,
+    "id": 78
+  },
+  {
+    "Nombre": "ELIAS ANTONIO MARDONES VEGA",
+    "Cargo": "JEFE DE OPERACIONES",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 79
+  },
+  {
+    "Nombre": "ERICK ANDRES CARDENAS GUZMAN",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL TEMUCO",
+    "null": null,
+    "id": 80
+  },
+  {
+    "Nombre": "ESTEBAN ADOLFO CARQUIN LATORRE",
+    "Cargo": "CONTROLLER TRECK PERÚ",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 81
+  },
+  {
+    "Nombre": "EVELIN SCARLET SEPULVEDA MEDINA",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL TALCA",
+    "null": null,
+    "id": 82
+  },
+  {
+    "Nombre": "EVELYN CAROLA HENRIQUEZ PALMA",
+    "Cargo": "EJECUTIVO CUENTAS CORPORATIVAS",
+    "CC": "VENTAS SANTIAGO CORPORATIVOS",
+    "null": null,
+    "id": 83
+  },
+  {
+    "Nombre": "EVELYN MACARENA MALDONADO RAIO",
+    "Cargo": "EJECUTIVA COBRANZA",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 84
+  },
+  {
+    "Nombre": "FABIAN ANTONIO CASTILLO PEREIRA",
+    "Cargo": "ANALISTA COMERCIO EXTERIOR",
+    "CC": "PLANIFICACION Y COMPRAS",
+    "null": null,
+    "id": 85
+  },
+  {
+    "Nombre": "FABIANA DE LOS ANGELES HIDALGO RABANAL",
+    "Cargo": "ENCARGADA DESPACHO RETIRA CLIENTES",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 86
+  },
+  {
+    "Nombre": "FABIOLA DEL CARMEN BAHAMONDE  DIAZ",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 87
+  },
+  {
+    "Nombre": "FABIOLA IGNACIA GARRIDO MUÑOZ",
+    "Cargo": "DISEÑADOR GRAFICO",
+    "CC": "GERENCIA DE NEGOCIOS",
+    "null": null,
+    "id": 88
+  },
+  {
+    "Nombre": "FELIPE ANDRÉS MIRANDA VARGAS",
+    "Cargo": "ANALISTA COMERCIAL",
+    "CC": "GERENCIA COMERCIAL",
+    "null": null,
+    "id": 89
+  },
+  {
+    "Nombre": "FELIPE ESTEBAN VILLANUEVA GARCES",
+    "Cargo": "JEFE DE LOGISTICA COMERCIAL",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 90
+  },
+  {
+    "Nombre": "FELIPE EUGENIO PARDO GOMEZ",
+    "Cargo": "ASISTENTE CONTABLE",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 91
+  },
+  {
+    "Nombre": "FERNANDA ANTONIA GARRIDO VILLANUEVA",
+    "Cargo": "ENCARGADO LOGISTICA COMERCIAL",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 92
+  },
+  {
+    "Nombre": "FERNANDA CAROLINA VIVANCO  PINTO",
+    "Cargo": "EJECUTIVO ACTIVACION DE PROVEEDORES",
+    "CC": "PLANIFICACION Y COMPRAS",
+    "null": null,
+    "id": 93
+  },
+  {
+    "Nombre": "THIARE VALENTINA GONZALEZ  GOMEZ",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 94
+  },
+  {
+    "Nombre": "FRANCISCA MAKARENA BUSTOS TORRES",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL LOS ANDES",
+    "null": null,
+    "id": 95
+  },
+  {
+    "Nombre": "FRANCISCA MARLENE JAQUE FUENZALIDA",
+    "Cargo": "GERENTE SUCURSAL QUILICURA",
+    "CC": "SUCURSAL QUILICURA",
+    "null": null,
+    "id": 96
+  },
+  {
+    "Nombre": "FRANCISCO  LARIO ORTIZ",
+    "Cargo": "GESTOR COMERCIAL",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 97
+  },
+  {
+    "Nombre": "FRANCISCO ALFREDO PRADO HINOJOSA",
+    "Cargo": "JEFE DE CONTABILIDAD",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 98
+  },
+  {
+    "Nombre": "FRANCO ALEJANDRO ALVARADO  MARTINEZ",
+    "Cargo": "ANALISTA  DE RECURSOS HUMANOS",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 99
+  },
+  {
+    "Nombre": "GABRIEL ANDRES MORALES CASTILLO",
+    "Cargo": "ENCARGADO DE DESPACHO",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 100
+  },
+  {
+    "Nombre": "GABRIELA ANDREA JARA MOLINA",
+    "Cargo": "GERENTE SUCURSAL",
+    "CC": "SUCURSAL RANCAGUA",
+    "null": null,
+    "id": 101
+  },
+  {
+    "Nombre": "GERALD MAX MARTINEZ ARCE",
+    "Cargo": "JEFE CONTROL Y GESTION",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 102
+  },
+  {
+    "Nombre": "GISELLE POLET BARRA REBOLLEDO",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL LOS ANGELES",
+    "null": null,
+    "id": 103
+  },
+  {
+    "Nombre": "GLADYS ALICIA  CUEVAS  SANTANDER ",
+    "Cargo": "ASISTENTE ADMINISTRATIVO",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 104
+  },
+  {
+    "Nombre": "ALEJANDRO ANDRES FLORES FLORES",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 105
+  },
+  {
+    "Nombre": "CARLOS NAJARI AGUIRRE MONARDEZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 106
+  },
+  {
+    "Nombre": "GUIOMAR ALANA CONTRERAS MARTINEZ",
+    "Cargo": "EJECUTIVO SALA DE VENTAS",
+    "CC": "SUCURSAL SANTIAGO",
+    "null": null,
+    "id": 107
+  },
+  {
+    "Nombre": "FRANCISCA DAYARETT  OLMOS  RIVERA ",
+    "Cargo": "EJECUTIVA DE VENTAS",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 108
+  },
+  {
+    "Nombre": "HECTOR AURELIO OLIVA MORA",
+    "Cargo": "JEFE TÉCNICO",
+    "CC": "GERENCIA DE NEGOCIOS",
+    "null": null,
+    "id": 109
+  },
+  {
+    "Nombre": "HERNAN MIGUEL ARAYA GUERRA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 110
+  },
+  {
+    "Nombre": "HISKERLLY COROMOTO SOLORZANO PEREZ",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "ECOMMERCE",
+    "null": null,
+    "id": 111
+  },
+  {
+    "Nombre": "IBIET ALEJANDRA  SANHUEZA  RAMIREZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL TEMUCO",
+    "null": null,
+    "id": 112
+  },
+  {
+    "Nombre": "ISABEL ANDREA ANDRADES VERA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 113
+  },
+  {
+    "Nombre": "ITALO NICOLAS TRAVERSO GONZALEZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL RANCAGUA",
+    "null": null,
+    "id": 114
+  },
+  {
+    "Nombre": "JAIME ANDRES GROSS FERNANDEZ",
+    "Cargo": "GERENTE DE VENTAS",
+    "CC": "GERENCIA COMERCIAL",
+    "null": null,
+    "id": 115
+  },
+  {
+    "Nombre": "SCARLETT TAPIA",
+    "Cargo": "RECEPCIONISTA",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 116
+  },
+  {
+    "Nombre": "JEANNETTE NATALIA SORIANO ARAVENA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 117
+  },
+  {
+    "Nombre": "JESSICA CAROLINA OYARZO CARDENAS",
+    "Cargo": "ASISTENTE FACTURACION",
+    "CC": "SUCURSAL PUERTO MONTT",
+    "null": null,
+    "id": 118
+  },
+  {
+    "Nombre": "JOCELYN DENISSE SANCHEZ ROMERO",
+    "Cargo": "ADMINISTRATIVO ECOMMERCE",
+    "CC": "ECOMMERCE",
+    "null": null,
+    "id": 119
+  },
+  {
+    "Nombre": "JOHANA DEL PILAR VALDES CHAVEZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL TALCA",
+    "null": null,
+    "id": 120
+  },
+  {
+    "Nombre": "JONATHAN CHRISTOPHER MORALES  GONZALEZ",
+    "Cargo": "EJECUTIVO DE DISTRIBUCION Y ABASTECIMIENTO",
+    "CC": "PLANIFICACION Y COMPRAS",
+    "null": null,
+    "id": 121
+  },
+  {
+    "Nombre": "JONATHAN JORGE LUIS CHAVEZ RODRIGUEZ",
+    "Cargo": "ASISTENTE DE INVENTARIO",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 122
+  },
+  {
+    "Nombre": "JORGE ALBERTO  MORA  RAMIREZ ",
+    "Cargo": "ENCARGADO DE FACTURACION",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 123
+  },
+  {
+    "Nombre": "JORGE ALEX CAYUQUEO CASTILLO",
+    "Cargo": "GERENTE DE VENTAS",
+    "CC": "GERENCIA COMERCIAL",
+    "null": null,
+    "id": 124
+  },
+  {
+    "Nombre": "JORGE ANDRES BRAVO MORALES",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL RANCAGUA",
+    "null": null,
+    "id": 125
+  },
+  {
+    "Nombre": "JORGE MARCELO  SOTOMAYOR  CABRERA ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL IQUIQUE",
+    "null": null,
+    "id": 126
+  },
+  {
+    "Nombre": "JOSE ADOLFO INZUNZA SOLIS",
+    "Cargo": "GERENTE DE LOGISTICA CORPORATIVO",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 127
+  },
+  {
+    "Nombre": "JOSE ANDRES TORREJON RAMIREZ",
+    "Cargo": "JEFE BODEGA",
+    "CC": "SUCURSAL LOS ANDES",
+    "null": null,
+    "id": 128
+  },
+  {
+    "Nombre": "JOSUE PATRICIO DIAZ MOLINA",
+    "Cargo": "SUPERVISOR DE INVENTARIO",
+    "CC": "OPERACIONES Y LOGISTICA",
+    "null": null,
+    "id": 129
+  },
+  {
+    "Nombre": "JUAN CARLOS FAUNDEZ MORALES",
+    "Cargo": "ASISTENTE CONTABLE",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 130
+  },
+  {
+    "Nombre": "JUAN CARLOS FLORES GONZALEZ",
+    "Cargo": "GERENTE SUCURSAL",
+    "CC": "SUCURSAL LOS ANDES",
+    "null": null,
+    "id": 131
+  },
+  {
+    "Nombre": "JUAN CARLOS MACHUCA LOPEZ",
+    "Cargo": "ENCARGADO DE RECEPCION",
+    "CC": "OPERACIONES Y LOGISTICA",
+    "null": null,
+    "id": 132
+  },
+  {
+    "Nombre": "JUAN EDUARDO OSSANDON RODRIGUEZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 133
+  },
+  {
+    "Nombre": "JUAN ELEODORO TORRES DUPRE",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL COPIAPO",
+    "null": null,
+    "id": 134
+  },
+  {
+    "Nombre": "JUAN MANUEL CORTEZ URRA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL RANCAGUA",
+    "null": null,
+    "id": 135
+  },
+  {
+    "Nombre": "JUANA ALEJANDRA ROJAS MONARDES",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL COPIAPO",
+    "null": null,
+    "id": 136
+  },
+  {
+    "Nombre": "JULIA TERESA PORTA LAZCANO",
+    "Cargo": "ASISTENTE ADMINISTRATIVO",
+    "CC": "SUCURSAL LOS ANDES",
+    "null": null,
+    "id": 137
+  },
+  {
+    "Nombre": "JULIO CESAR TORO MUÑOZ",
+    "Cargo": "JEFE DE FACTURACIÓN Y COBRANZAS",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 138
+  },
+  {
+    "Nombre": "KAREN BEATRIZ IBACACHE BUGUEÑO",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL SALAMANCA",
+    "null": null,
+    "id": 139
+  },
+  {
+    "Nombre": "KAREN EVELYN GONZALEZ ORTEGA",
+    "Cargo": "ASISTENTE ADMINISTRATIVO",
+    "CC": "SUCURSAL LOS ANGELES",
+    "null": null,
+    "id": 140
+  },
+  {
+    "Nombre": "KARIN ALEJANDRA BURGUEÑO MERINO",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 141
+  },
+  {
+    "Nombre": "KARINA ESTELA OSSES RUIZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL PUERTO MONTT",
+    "null": null,
+    "id": 142
+  },
+  {
+    "Nombre": "KARLA ANDREA CACERES DIAZ",
+    "Cargo": "GESTOR COMERCIAL",
+    "CC": "SUCURSAL QUILICURA",
+    "null": null,
+    "id": 143
+  },
+  {
+    "Nombre": "KARLA ANDREA CONTRERAS VALENZUELA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 144
+  },
+  {
+    "Nombre": "KARLEY MILAGROS ZERPA LACRUZ",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL RANCAGUA",
+    "null": null,
+    "id": 145
+  },
+  {
+    "Nombre": "KATHERIN ALEJANDRA MANSILLA VARGAS",
+    "Cargo": "ASISTENTE ADMINISTRATIVO",
+    "CC": "SUCURSAL PUNTA ARENAS",
+    "null": null,
+    "id": 146
+  },
+  {
+    "Nombre": "KENNY JAVIER GARRIDO JARA",
+    "Cargo": "DISEÑADOR GRAFICO",
+    "CC": "ECOMMERCE",
+    "null": null,
+    "id": 147
+  },
+  {
+    "Nombre": "KEREN MIREYA JIMENEZ ZARACHO",
+    "Cargo": "ASISTENTE ADMINISTRATIVO",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 148
+  },
+  {
+    "Nombre": "KERTI LEANDRO LOPEZ  HERNANDEZ",
+    "Cargo": "JEFE BODEGA",
+    "CC": "SUCURSAL PUERTO MONTT",
+    "null": null,
+    "id": 149
+  },
+  {
+    "Nombre": "SANDRA PAMELA PIÑONES ALBORNOZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 150
+  },
+  {
+    "Nombre": "LADY PATRICIA SAAVEDRA CERNA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL CONCEPCION",
+    "null": null,
+    "id": 151
+  },
+  {
+    "Nombre": "LEDA LORENA PAULINA GONZALEZ MORALES",
+    "Cargo": "JEFA DE VENTAS",
+    "CC": "VENTAS SANTIAGO CORPORATIVOS",
+    "null": null,
+    "id": 152
+  },
+  {
+    "Nombre": "LEONARDO ALEXIS TORRES ARANCIBIA",
+    "Cargo": "SUPERVISOR RECEPCIÓN Y DESPACHO",
+    "CC": "OPERACIONES Y LOGISTICA",
+    "null": null,
+    "id": 153
+  },
+  {
+    "Nombre": "SOFIA TAMARA SALGADO GONZALEZ",
+    "Cargo": "EJECUTIVA DE VENTAS",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 154
+  },
+  {
+    "Nombre": "LEOPOLDO ALFREDO IBAÑEZ PANDOLFA",
+    "Cargo": "SUBGERENTE DE PLANIFICACIÓN Y COMPRAS",
+    "CC": "PLANIFICACION Y COMPRAS",
+    "null": null,
+    "id": 155
+  },
+  {
+    "Nombre": "LISSETTE DE LAS MERCEDES BIZE VIVANCO",
+    "Cargo": "EJECUTIVO SALA DE VENTAS",
+    "CC": "SUCURSAL SANTIAGO",
+    "null": null,
+    "id": 156
+  },
+  {
+    "Nombre": "LIZABETH TERESA MACHUCA MORA",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL QUILICURA",
+    "null": null,
+    "id": 157
+  },
+  {
+    "Nombre": "LORENA GRACIELA  OLIVA GONZALEZ",
+    "Cargo": "EJECUTIVA COBRANZA",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 158
+  },
+  {
+    "Nombre": "LUCAS GERMAN GAINZA PEREZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL QUILICURA",
+    "null": null,
+    "id": 159
+  },
+  {
+    "Nombre": "LUIS LEONARDO GABRIEL BURGOS  OLIVA",
+    "Cargo": "TECNICO INSTALADOR",
+    "CC": "GERENCIA DE NEGOCIOS",
+    "null": null,
+    "id": 160
+  },
+  {
+    "Nombre": "LUKAS FRANCISCO GONZALEZ FERNANDEZ",
+    "Cargo": "PROMOTOR/REPONEDOR",
+    "CC": "ECOMMERCE",
+    "null": null,
+    "id": 161
+  },
+  {
+    "Nombre": "MACARENA DEL PILAR ZAMORA VARGAS",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL LOS ANDES",
+    "null": null,
+    "id": 162
+  },
+  {
+    "Nombre": "MACARENA PAZ ENCINA MELLADO",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL QUILICURA",
+    "null": null,
+    "id": 163
+  },
+  {
+    "Nombre": "MANUEL ANDRES EUSEBIO OLIVARES AHUMADA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL CALAMA",
+    "null": null,
+    "id": 164
+  },
+  {
+    "Nombre": "MANUEL JOSE CARMONA RODRIGUEZ",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL RANCAGUA",
+    "null": null,
+    "id": 165
+  },
+  {
+    "Nombre": "MARCELA ALEJANDRA LLANOS MENDEZ",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 166
+  },
+  {
+    "Nombre": "MARCELA ANDREA JARA RODRIGUEZ",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL TALCA",
+    "null": null,
+    "id": 167
+  },
+  {
+    "Nombre": "MARCELA XIMENA GARCIA RIQUELME",
+    "Cargo": "ASISTENTE ADMINISTRATIVO",
+    "CC": "SUCURSAL VIÑA DEL MAR",
+    "null": null,
+    "id": 168
+  },
+  {
+    "Nombre": "HANS HAROLD SUAZO CORTES",
+    "Cargo": "ENCARGADO DE SERVICIO TECNICO",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 169
+  },
+  {
+    "Nombre": "MARGUERITE LUCILLE GONZALEZ GONZALEZ",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL TALCA",
+    "null": null,
+    "id": 170
+  },
+  {
+    "Nombre": "MARIA FERNANDA  DELAVEAU SANDOVAL ",
+    "Cargo": "ANALISTA DE CERTIFICACIONES",
+    "CC": "GERENCIA DE NEGOCIOS",
+    "null": null,
+    "id": 171
+  },
+  {
+    "Nombre": "MARIA FERNANDA LARRAIN OLIVIER",
+    "Cargo": "PRODUCT MANAGER DE VESTUARIO",
+    "CC": "GERENCIA DE NEGOCIOS",
+    "null": null,
+    "id": 172
+  },
+  {
+    "Nombre": "MARIA JOSE GONZALEZ BRUNA",
+    "Cargo": "ADMINISTRATIVO PORTALES Y LICITACIONES",
+    "CC": "VENTAS SANTIAGO CORPORATIVOS",
+    "null": null,
+    "id": 173
+  },
+  {
+    "Nombre": "MARIA JOSE HERVAS CASTILLO",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL CALAMA",
+    "null": null,
+    "id": 174
+  },
+  {
+    "Nombre": "MARIA JOSE ROMERO HERMOSILLA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL SALAMANCA",
+    "null": null,
+    "id": 175
+  },
+  {
+    "Nombre": "MARIA TERESA MENA MEDINA",
+    "Cargo": "COORDINADORA COMERCIAL",
+    "CC": "VENTAS SANTIAGO CORPORATIVOS",
+    "null": null,
+    "id": 176
+  },
+  {
+    "Nombre": "MARINO ANTONIO RODAS MONTOYA",
+    "Cargo": "ASISTENTE DE INVENTARIO",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 177
+  },
+  {
+    "Nombre": "MARIO ALEJANDRO  VIVAR  VIVAR ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL ARICA",
+    "null": null,
+    "id": 178
+  },
+  {
+    "Nombre": "MARISOL SCARLETT QUEZADA CARVAJAL",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL IQUIQUE",
+    "null": null,
+    "id": 179
+  },
+  {
+    "Nombre": "MARJORIE ALEJANDRA QUEZADA MUÑOZ",
+    "Cargo": "EJECUTIVA DE VENTAS",
+    "CC": "SUCURSAL SALAMANCA",
+    "null": null,
+    "id": 180
+  },
+  {
+    "Nombre": "MARJORIE SOLEDAD COLLAO  FERRADA",
+    "Cargo": "ASISTENTE ADMINISTRATIVO",
+    "CC": "SUCURSAL CONCEPCION",
+    "null": null,
+    "id": 181
+  },
+  {
+    "Nombre": "MARLENE ALEJANDRA CALVO VALDERRAMA",
+    "Cargo": "GERENTE SUCURSAL",
+    "CC": "SUCURSAL ARICA",
+    "null": null,
+    "id": 182
+  },
+  {
+    "Nombre": "MARYEL GIOVANNA SANCHEZ SANTIS",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 183
+  },
+  {
+    "Nombre": "MATIAS ALFREDO BRAVO CEA",
+    "Cargo": "TECNICO INSTALADOR",
+    "CC": "GERENCIA DE NEGOCIOS",
+    "null": null,
+    "id": 184
+  },
+  {
+    "Nombre": "MATIAS ANDRES CARCAMO  MORALES",
+    "Cargo": "JEFE BODEGA",
+    "CC": "SUCURSAL TALCA",
+    "null": null,
+    "id": 185
+  },
+  {
+    "Nombre": "MATIAS IGNACIO  MENESES CARO",
+    "Cargo": "ANALISTA BI",
+    "CC": "TI",
+    "null": null,
+    "id": 186
+  },
+  {
+    "Nombre": "MATIAS JAVIER CAPARROS MONSALVES",
+    "Cargo": "GERENTE COMERCIAL",
+    "CC": "GERENCIA COMERCIAL",
+    "null": null,
+    "id": 187
+  },
+  {
+    "Nombre": "MAURICIO ALEJANDRO ARTEAGA QUIROGA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL PUERTO MONTT",
+    "null": null,
+    "id": 188
+  },
+  {
+    "Nombre": "MAURICIO ANDRES CARRILLO  GONZALEZ",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL CONCEPCION",
+    "null": null,
+    "id": 189
+  },
+  {
+    "Nombre": "MIGUEL ALEJANDRO FUENTEALBA SANHUEZA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL CONCEPCION",
+    "null": null,
+    "id": 190
+  },
+  {
+    "Nombre": "MIGUEL ANGEL HERNANDEZ TENORIO",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL PUERTO MONTT",
+    "null": null,
+    "id": 191
+  },
+  {
+    "Nombre": "MINERVA ELIZABETH CASTRO VALENZUELA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL IQUIQUE",
+    "null": null,
+    "id": 192
+  },
+  {
+    "Nombre": "MIREYA CAMILA CANDIA GAITERO",
+    "Cargo": "COORDINADOR ADMINISTRATIVO",
+    "CC": "SUCURSAL IQUIQUE",
+    "null": null,
+    "id": 193
+  },
+  {
+    "Nombre": "MONSERRAT ALEJANDRA JAQUE SARABIA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL TALCA",
+    "null": null,
+    "id": 194
+  },
+  {
+    "Nombre": "NANCY TERESA CORNEJO RODRIGUEZ",
+    "Cargo": "JEFE DE BODEGA CENTRAL",
+    "CC": "OPERACIONES Y LOGISTICA",
+    "null": null,
+    "id": 195
+  },
+  {
+    "Nombre": "NATALIA ALEJANDRA ARANCIBIA RIVERA",
+    "Cargo": "ASISTENTE ADMINISTRATIVO",
+    "CC": "SUCURSAL COPIAPO",
+    "null": null,
+    "id": 196
+  },
+  {
+    "Nombre": "NATALIA ANDREA CARIMAN ROJAS",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL PUERTO MONTT",
+    "null": null,
+    "id": 197
+  },
+  {
+    "Nombre": "NATALIA ANDREA SERRANO MUÑOZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL COPIAPO",
+    "null": null,
+    "id": 198
+  },
+  {
+    "Nombre": "NATALIA LATORRE FIERRO",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 199
+  },
+  {
+    "Nombre": "NATALIE ALEJANDRA ABARCA BECERRA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL LA SERENA",
+    "null": null,
+    "id": 200
+  },
+  {
+    "Nombre": "NATHALIE ANDREA GRACIA CASTILLO",
+    "Cargo": "JEFE DE MARKETING",
+    "CC": "GERENCIA DE NEGOCIOS",
+    "null": null,
+    "id": 201
+  },
+  {
+    "Nombre": "NELSON ALEJANDRO GONZALEZ VARGAS",
+    "Cargo": "PROMOTOR/REPONEDOR",
+    "CC": "ECOMMERCE",
+    "null": null,
+    "id": 202
+  },
+  {
+    "Nombre": "NELSON ENRIQUE BARRERA CARRASCO",
+    "Cargo": "JEFE BODEGA",
+    "CC": "SUCURSAL TEMUCO",
+    "null": null,
+    "id": 203
+  },
+  {
+    "Nombre": "NELSON FERNANDO SALAZAR GONZALEZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL LOS ANGELES",
+    "null": null,
+    "id": 204
+  },
+  {
+    "Nombre": "NICOLAS ENRIQUE TAPIA ULLOA",
+    "Cargo": "TESORERO",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 205
+  },
+  {
+    "Nombre": "NICOLAS ESTEBAN  CASTILLO  GUTIERREZ ",
+    "Cargo": "GESTOR RETAIL",
+    "CC": "ECOMMERCE",
+    "null": null,
+    "id": 206
+  },
+  {
+    "Nombre": "NICOLE FRANCESCA VEAS BARRAZA",
+    "Cargo": "ASISTENTE FACTURACION",
+    "CC": "SUCURSAL SALAMANCA",
+    "null": null,
+    "id": 207
+  },
+  {
+    "Nombre": "NIKOL MARIA MUÑOZ CODOCEDO",
+    "Cargo": "ASISTENTE ADMINISTRATIVO",
+    "CC": "SUCURSAL CALAMA",
+    "null": null,
+    "id": 208
+  },
+  {
+    "Nombre": "NINOSKA ELENA PINTO NEIRA",
+    "Cargo": "ASISTENTE ADMINISTRATIVO",
+    "CC": "SUCURSAL CONCEPCION",
+    "null": null,
+    "id": 209
+  },
+  {
+    "Nombre": "NORA ESTER RIVERA INOSTROZA",
+    "Cargo": "SECRETARIA RECEPCIONISTA",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 210
+  },
+  {
+    "Nombre": "OLIVER FLAVIO SALINAS ARAYA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL LOS ANDES",
+    "null": null,
+    "id": 211
+  },
+  {
+    "Nombre": "OMAR LEONARDO VILLARROEL PALACIOS",
+    "Cargo": "JEFE BODEGA",
+    "CC": "SUCURSAL SALAMANCA",
+    "null": null,
+    "id": 212
+  },
+  {
+    "Nombre": "PABLO ANDRE VASQUEZ ESPARZA",
+    "Cargo": "GERENTE DE TRANSFORMACION DIGITAL",
+    "CC": "TI",
+    "null": null,
+    "id": 213
+  },
+  {
+    "Nombre": "PAMELA MARLENE  MONTECINOS SAN MARTIN",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL QUILICURA",
+    "null": null,
+    "id": 214
+  },
+  {
+    "Nombre": "PAOLA ANDREA CANDIA YAÑEZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL QUILICURA",
+    "null": null,
+    "id": 215
+  },
+  {
+    "Nombre": "PATRICIA JACQUELINE CORDOVA CASTILLO",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 216
+  },
+  {
+    "Nombre": "PATRICIA LILIANA VIVAR VIVAR",
+    "Cargo": "GERENTE SUCURSAL PUNTA ARENAS",
+    "CC": "SUCURSAL PUNTA ARENAS",
+    "null": null,
+    "id": 217
+  },
+  {
+    "Nombre": "IVAN ALVAREZ",
+    "Cargo": "ANALISTA CONTABLE",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 218
+  },
+  {
+    "Nombre": "PATRICIO EXEQUIEL   SANTANA  SANTANA ",
+    "Cargo": "JEFE BODEGA PUNTA ARENAS",
+    "CC": "SUCURSAL PUNTA ARENAS",
+    "null": null,
+    "id": 219
+  },
+  {
+    "Nombre": "PATRICIO ROBERTO SEPULVEDA ARAYA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL LA SERENA",
+    "null": null,
+    "id": 220
+  },
+  {
+    "Nombre": "PATRICK JAMES PASSMORE -",
+    "Cargo": "ANALISTA DE MARKETING DIGITAL",
+    "CC": "ECOMMERCE",
+    "null": null,
+    "id": 221
+  },
+  {
+    "Nombre": "LEONARDO FRANCISCO ROJAS PIÑONES",
+    "Cargo": "GERENTE SUCURSAL ANTOFAGASTA",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 222
+  },
+  {
+    "Nombre": "PAULA ORIANA MUÑOZ RIVERAS",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL IQUIQUE",
+    "null": null,
+    "id": 223
+  },
+  {
+    "Nombre": "PAULINA ANDREA CERDA SOTO",
+    "Cargo": "COORDINADOR SALA DE VENTA",
+    "CC": "SUCURSAL SANTIAGO",
+    "null": null,
+    "id": 224
+  },
+  {
+    "Nombre": "PAULINA ANDREA ESTAY PINO",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 225
+  },
+  {
+    "Nombre": "PAULINA ANDREA VEAS VEAS",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL COPIAPO",
+    "null": null,
+    "id": 226
+  },
+  {
+    "Nombre": "PEDRO ANTONIO VILLANUEVA GARCES",
+    "Cargo": "SUPERVISOR DE TALLER CORPORATIVO",
+    "CC": "ROPA CORPORATIVA",
+    "null": null,
+    "id": 227
+  },
+  {
+    "Nombre": "PEDRO ELEAZAR VEAS BUGUEÑO",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL CALAMA",
+    "null": null,
+    "id": 228
+  },
+  {
+    "Nombre": "PEDRO FRANCISCO GODOY MUÑOZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL VIÑA DEL MAR",
+    "null": null,
+    "id": 229
+  },
+  {
+    "Nombre": "PIA ALEJANDRA CATRICURA LAGOS",
+    "Cargo": "EJECUTIVO CUENTAS CORPORATIVAS",
+    "CC": "VENTAS SANTIAGO CORPORATIVOS",
+    "null": null,
+    "id": 230
+  },
+  {
+    "Nombre": "RICHARD ORLANDO ESPINOZA CORNEJO",
+    "Cargo": "JEFE BODEGA",
+    "CC": "SUCURSAL VIÑA DEL MAR",
+    "null": null,
+    "id": 231
+  },
+  {
+    "Nombre": "ROBERTO ANDRES ORELLANA NUÑEZ",
+    "Cargo": "ASISTENTE ADMINISTRATIVO DESPACHO",
+    "CC": "ROPA CORPORATIVA",
+    "null": null,
+    "id": 232
+  },
+  {
+    "Nombre": "ROBERTO ENRIQUE ORELLANA CORTES",
+    "Cargo": "SUPERVISOR PRODUCCION",
+    "CC": "PRODUCCION",
+    "null": null,
+    "id": 233
+  },
+  {
+    "Nombre": "ROBERTO ESTEBAN AZOLA VALENZUELA",
+    "Cargo": "SUPERVISOR RECEPCION",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 234
+  },
+  {
+    "Nombre": "ROCIO JAVIERA QUEZADA CHACON",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL LOS ANGELES",
+    "null": null,
+    "id": 235
+  },
+  {
+    "Nombre": "RODRIGO ALEJANDRO  MORALES MENESES",
+    "Cargo": "GERENTE SUCURSAL",
+    "CC": "SUCURSAL IQUIQUE",
+    "null": null,
+    "id": 236
+  },
+  {
+    "Nombre": "RODRIGO ANTONIO YEVENES UGARTE",
+    "Cargo": "GERENTE DE OPERACIONES Y PRODUCCION",
+    "CC": "PRODUCCION",
+    "null": null,
+    "id": 237
+  },
+  {
+    "Nombre": "RODRIGO JAVIER BURGOS ERICES",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL TEMUCO",
+    "null": null,
+    "id": 238
+  },
+  {
+    "Nombre": "ROMINA ALEJANDRA ARAYA CARRASCO",
+    "Cargo": "ASISTENTE ADMINISTRATIVO",
+    "CC": "SUCURSAL LA SERENA",
+    "null": null,
+    "id": 239
+  },
+  {
+    "Nombre": "ROMINA AURORA LAFITTE MARTINEZ",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL LA SERENA",
+    "null": null,
+    "id": 240
+  },
+  {
+    "Nombre": "RONALD MATIAS MALDONADO AGUIRRE",
+    "Cargo": "ANALISTA CONTABLE",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 241
+  },
+  {
+    "Nombre": "ROSA ANDREA LIZAMA NEIRA",
+    "Cargo": "SUPERVISOR DE DESPACHO",
+    "CC": "ROPA CORPORATIVA",
+    "null": null,
+    "id": 242
+  },
+  {
+    "Nombre": "ROSNELLY AURISNETH CASTILLO BAPTISTA",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 243
+  },
+  {
+    "Nombre": "ROSSMERY JENNIFER JARA VARGAS",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL CALAMA",
+    "null": null,
+    "id": 244
+  },
+  {
+    "Nombre": "RUBEN MARX CASTILLO MIRANDA",
+    "Cargo": "TECNICO INSTALADOR",
+    "CC": "GERENCIA DE NEGOCIOS",
+    "null": null,
+    "id": 245
+  },
+  {
+    "Nombre": "SAMUEL ANDRES  GONZALEZ  VARAS ",
+    "Cargo": "GERENTE SUCURSAL",
+    "CC": "SUCURSAL TEMUCO",
+    "null": null,
+    "id": 246
+  },
+  {
+    "Nombre": "SAMUEL ESPINOZA IBARRA",
+    "Cargo": "PRODUCT MANAGER CAIDAS",
+    "CC": "GERENCIA DE NEGOCIOS",
+    "null": null,
+    "id": 247
+  },
+  {
+    "Nombre": "SANDRA CAROLINA SANTANA SANTANA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 248
+  },
+  {
+    "Nombre": "SANDRA DEL PILAR GUERRERO URRA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL QUILICURA",
+    "null": null,
+    "id": 249
+  },
+  {
+    "Nombre": "SANDRA MARCELA ZAMUDIO LIZAMA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL QUILICURA",
+    "null": null,
+    "id": 250
+  },
+  {
+    "Nombre": "GUILLERMO ESTEBAN CAMPOS PARDO",
+    "Cargo": "JEFE BODEGA",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 251
+  },
+  {
+    "Nombre": "SASHA ESTEFANIA MARAMBIO ALIAGA",
+    "Cargo": "ADMINISTRATIVO ECOMMERCE",
+    "CC": "ECOMMERCE",
+    "null": null,
+    "id": 252
+  },
+  {
+    "Nombre": "SEBASTIAN ANDRES NUÑEZ ARAYA",
+    "Cargo": "JEFE BODEGA",
+    "CC": "SUCURSAL COPIAPO",
+    "null": null,
+    "id": 253
+  },
+  {
+    "Nombre": "SEBASTIAN ARTURO GARRIDO ARELLANO",
+    "Cargo": "ASISTENTE DE COMERCIO EXTERIOR",
+    "CC": "PLANIFICACION Y COMPRAS",
+    "null": null,
+    "id": 254
+  },
+  {
+    "Nombre": "SEBASTIAN IGNACIO ASTETE VASQUEZ",
+    "Cargo": "GERENTE E-COMMERCE",
+    "CC": "GERENCIA COMERCIAL",
+    "null": null,
+    "id": 255
+  },
+  {
+    "Nombre": "MARCELO ANTONIO VERGARA FUENTES",
+    "Cargo": "SUB-GERENTE ANTOFAGASTA",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 256
+  },
+  {
+    "Nombre": "SERGIO CARLOS TORRES RUZ",
+    "Cargo": "ANALISTA COMERCIO EXTERIOR",
+    "CC": "PLANIFICACION Y COMPRAS",
+    "null": null,
+    "id": 257
+  },
+  {
+    "Nombre": "SERGIO EBBERTT RIGOBERTO GODOY  VILLALOBOS",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL COPIAPO",
+    "null": null,
+    "id": 258
+  },
+  {
+    "Nombre": "SERGIO MARCELO LOPEZ LEMUS",
+    "Cargo": "GERENTE SUCURSAL",
+    "CC": "SUCURSAL VIÑA DEL MAR",
+    "null": null,
+    "id": 259
+  },
+  {
+    "Nombre": "SILVANA ANDREA  ANGEL  RODRIGUEZ ",
+    "Cargo": "GERENTE SUCURSAL",
+    "CC": "SUCURSAL LA SERENA",
+    "null": null,
+    "id": 260
+  },
+  {
+    "Nombre": "SILVANA ANGÉLICA SÁNCHEZ SANTIS",
+    "Cargo": "ANFITRIONA SALA DE VENTAS",
+    "CC": "SUCURSAL SANTIAGO",
+    "null": null,
+    "id": 261
+  },
+  {
+    "Nombre": "GUILLERMO ANTONIO OYANEDER  ALVAREZ",
+    "Cargo": "SUPERVISOR BODEGA",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 262
+  },
+  {
+    "Nombre": "SONIA VIVIANA TORO ESCOBAR",
+    "Cargo": "EJECUTIVA COBRANZA",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 263
+  },
+  {
+    "Nombre": "SUSAN NATALY ADRIAZOLA RIQUELME",
+    "Cargo": "ASISTENTE ADMINISTRATIVO",
+    "CC": "SUCURSAL TEMUCO",
+    "null": null,
+    "id": 264
+  },
+  {
+    "Nombre": "SUSANA ANGELICA NUÑEZ ALBORNOZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "VENTAS SANTIAGO",
+    "null": null,
+    "id": 265
+  },
+  {
+    "Nombre": "TAMARA CECILIA CONTRERAS VICENCIO",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL VIÑA DEL MAR",
+    "null": null,
+    "id": 266
+  },
+  {
+    "Nombre": "TANIA ELIZABETH CASTRO DIAZ",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL VIÑA DEL MAR",
+    "null": null,
+    "id": 267
+  },
+  {
+    "Nombre": "TEIGLISO JOSE CHACON OSTOS",
+    "Cargo": "ENCARGADO DESPACHO STGO",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 268
+  },
+  {
+    "Nombre": "TERESA DEL PILAR  CARTAGENA VILCHES",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL VIÑA DEL MAR",
+    "null": null,
+    "id": 269
+  },
+  {
+    "Nombre": "SEBASTIAN IGNACIO PEREIRA RODRIGUEZ",
+    "Cargo": "TECNICO INSTALADOR",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 270
+  },
+  {
+    "Nombre": "VARINIA ELIZABETH LOPEZ FUENTES",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL CONCEPCION",
+    "null": null,
+    "id": 271
+  },
+  {
+    "Nombre": "VERONICA ANDREA LIBERONA LOBOS",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL RANCAGUA",
+    "null": null,
+    "id": 272
+  },
+  {
+    "Nombre": "VERONICA PAZ CORTES ESPEJO",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL LA SERENA",
+    "null": null,
+    "id": 273
+  },
+  {
+    "Nombre": "VICTOR ALFREDO HINOJOSA MEDINA",
+    "Cargo": "JEFE DE CENTRO DE DISTRIBUCION SANTA ROSA",
+    "CC": "OPERACIONES Y LOGISTICA",
+    "null": null,
+    "id": 274
+  },
+  {
+    "Nombre": "VICTOR ARMANDO HERRERA ROMAN",
+    "Cargo": "LABORATORISTA",
+    "CC": "GERENCIA DE NEGOCIOS",
+    "null": null,
+    "id": 275
+  },
+  {
+    "Nombre": "VICTOR HUGO ARANEDA SANDOVAL",
+    "Cargo": "ENCARGADO DE FACTURACION",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 276
+  },
+  {
+    "Nombre": "VICTOR HUGO NUÑEZ MARTINEZ",
+    "Cargo": "KEY ACCOUNT MANAGER",
+    "CC": "VENTAS SANTIAGO CORPORATIVOS",
+    "null": null,
+    "id": 277
+  },
+  {
+    "Nombre": "VICTOR MARCELO MIRANDA JARA",
+    "Cargo": "JEFE BODEGA",
+    "CC": "SUCURSAL LOS ANGELES",
+    "null": null,
+    "id": 278
+  },
+  {
+    "Nombre": "VICTORIA ALESSANDRA LOPEZ LIRA",
+    "Cargo": "PROMOTOR/REPONEDOR",
+    "CC": "ECOMMERCE",
+    "null": null,
+    "id": 279
+  },
+  {
+    "Nombre": "VIOLETA DEL CARMEN VARGAS GOMEZ",
+    "Cargo": "ANALISTA DE FACTURACION",
+    "CC": "ADMINISTRACION",
+    "null": null,
+    "id": 280
+  },
+  {
+    "Nombre": "VIVIANA ANDREA RIOS KOSTOPULOS",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL CALAMA",
+    "null": null,
+    "id": 281
+  },
+  {
+    "Nombre": "YANINA ALEJANDRA PAREDES MUÑOZ",
+    "Cargo": "ASISTENTE COMERCIAL ECOMMERCE",
+    "CC": "ECOMMERCE",
+    "null": null,
+    "id": 282
+  },
+  {
+    "Nombre": "YANINA JOANNA MOLINA LOSTARNAU",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL LA SERENA",
+    "null": null,
+    "id": 283
+  },
+  {
+    "Nombre": "YUDINIS PAULINA  ORREGO  RODRIGUEZ",
+    "Cargo": "ASISTENTE DE LOGISTICA",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 284
+  },
+  {
+    "Nombre": "YUDITZA ALEJANDRA MARTINEZ VALENZUELA",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL LOS ANDES",
+    "null": null,
+    "id": 285
+  },
+  {
+    "Nombre": "YULAIMY VIRGINIA DE JOSE PALMA OLIVEROS",
+    "Cargo": "EJECUTIVO SALA DE VENTAS",
+    "CC": "SUCURSAL SANTIAGO",
+    "null": null,
+    "id": 286
+  },
+  {
+    "Nombre": "YULISA GUIDALTI CARDENAS URRUTIA",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL LOS ANGELES",
+    "null": null,
+    "id": 287
+  },
+  {
+    "Nombre": "ZABDI ESTER COFRE LAGOS",
+    "Cargo": "DISEÑADOR GRAFICO JUNIOR",
+    "CC": "GERENCIA DE NEGOCIOS",
+    "null": null,
+    "id": 288
+  },
+  {
+    "Nombre": "ZOLEIDY YESSENIA GUERRIERI VALES",
+    "Cargo": "ADMINISTRATIVO PORTALES Y LICITACIONES",
+    "CC": "VENTAS SANTIAGO CORPORATIVOS",
+    "null": null,
+    "id": 289
+  },
+  {
+    "Nombre": "BENJAMIN MATIAS CHACON SAAVEDRA",
+    "Cargo": "SOPORTE ALTURAS",
+    "CC": "SUCURSAL SANTIAGO",
+    "null": null,
+    "id": 290
+  },
+  {
+    "Nombre": "JESUS PEREZ",
+    "Cargo": "GERENTE DE CUENTAS",
+    "CC": "LIMA PERÚ",
+    "null": null,
+    "id": 291
+  },
+  {
+    "Nombre": "INGRID SANDOVAL",
+    "Cargo": "ASISTENTE ADMINISTRATIVO",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 292
+  },
+  {
+    "Nombre": "LILIANA ALVAREZ",
+    "Cargo": "GERENTE DE ADMINISTRACIÓN",
+    "CC": "LIMA PERÚ",
+    "null": null,
+    "id": 293
+  },
+  {
+    "Nombre": "CAMILA ROSTION",
+    "Cargo": "ASISTENTE DE VENTAS",
+    "CC": "SUCURSAL LA SERENA",
+    "null": null,
+    "id": 294
+  },
+  {
+    "Nombre": "FERDINAN MEZA",
+    "Cargo": "LÍDER LOGÍSTICA Y CONTROL INVENTARIO",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 295
+  },
+  {
+    "Nombre": "EVELYN REYES",
+    "Cargo": "ASISTENTE LOGÍSTICA COMERCIAL",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 296
+  },
+  {
+    "Nombre": "VANESSA CAMPOS",
+    "Cargo": "ENCARGADA DE E-COMMERCE Y CLIENTES",
+    "CC": "OPERACIONES Y LOGISTICA",
+    "null": null,
+    "id": 297
+  },
+  {
+    "Nombre": "JUAN ANTONIO GONZÁLEZ",
+    "Cargo": "GERENTE GENERAL",
+    "CC": "SUCURSAL SANTIAGO",
+    "null": null,
+    "id": 298
+  },
+  {
+    "Nombre": "LORENA ARELLANO",
+    "Cargo": "EJECUTIVA DE VENTAS",
+    "CC": "SUCURSAL IQUIQUE",
+    "null": null,
+    "id": 299
+  },
+  {
+    "Nombre": "ALESANDRA JAIME",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL CALAMA",
+    "null": null,
+    "id": 300
+  },
+  {
+    "Nombre": "MAKARENA CARIZ",
+    "Cargo": "ADMINISTRADORA RETAIL",
+    "CC": "SUCURSAL SANTIAGO",
+    "null": null,
+    "id": 301
+  },
+  {
+    "Nombre": "RODRIGO GALLARDO",
+    "Cargo": "GERENTE DE DESARROLLO NUEVOS NEGOCIOS",
+    "CC": "SUCURSAL SANTIAGO",
+    "null": null,
+    "id": 302
+  },
+  {
+    "Nombre": "ANDREA CHAVARRIA",
+    "Cargo": "ASISTENTE ADMINISTRATIVA",
+    "CC": "SUCURSAL LA SERENA",
+    "null": null,
+    "id": 303
+  },
+  {
+    "Nombre": "MITCHEL NOVOA",
+    "Cargo": "DESARROLLADOR SENIOR",
+    "CC": "SUCURSAL SANTIAGO",
+    "null": null,
+    "id": 304
+  },
+  {
+    "Nombre": "NINA RAMIREZ",
+    "Cargo": "ASISTENTE DE VENTAS",
+    "CC": "SUCURSAL QUILICURA",
+    "null": null,
+    "id": 305
+  },
+  {
+    "Nombre": "MANUEL HIDALGO",
+    "Cargo": "INFORMATICA",
+    "CC": "SUCURSAL SANTIAGO",
+    "null": null,
+    "id": 306
+  },
+  {
+    "Nombre": "CAROLINA NUÑEZ",
+    "Cargo": "ASISTENTE DE VENTAS",
+    "CC": "SUCURSAL LA SERENA",
+    "null": null,
+    "id": 307
+  },
+  {
+    "Nombre": "PABLO SAN MARTÍN",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL CONCEPCION",
+    "null": null,
+    "id": 308
+  },
+  {
+    "Nombre": "RODRIGO FUENTES",
+    "Cargo": "GERENTE SUCURSAL RANCAGUA",
+    "CC": "SUCURSAL RANCAGUA",
+    "null": null,
+    "id": 309
+  },
+  {
+    "Nombre": "CESAR OLATE",
+    "Cargo": "JEFE CENTRO DE DISTRIBUCIÓN",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 310
+  },
+  {
+    "Nombre": "JENNIFER REYES",
+    "Cargo": "EJECUTIVA DE VENTAS",
+    "CC": "SUCURSAL QUILICURA",
+    "null": null,
+    "id": 311
+  },
+  {
+    "Nombre": "NICOLAS HERRERA",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 312
+  },
+  {
+    "Nombre": "MARIA JOSE GALLEGUILLOS",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 313
+  },
+  {
+    "Nombre": "HANZ SUAZO",
+    "Cargo": "SERVICIO TECNICO",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 314
+  },
+  {
+    "Nombre": "SEBASTIAN PEREIRA",
+    "Cargo": "SERVICIO TECNICO",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 315
+  },
+  {
+    "Nombre": "GERARDO CALDERON",
+    "Cargo": "EJECUTIVO DE VENTAS",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 316
+  },
+  {
+    "Nombre": "AMERICA FARIAS",
+    "Cargo": "ASISTENTE DE VENTAS",
+    "CC": "SUCURSAL RANCAGUA",
+    "null": null,
+    "id": 317
+  },
+  {
+    "Nombre": "SEBASTIAN RODILLO M.",
+    "Cargo": "PRESIDENTE DE TRECK S.A.",
+    "CC": "SUCURSAL SANTIAGO",
+    "null": null,
+    "id": 318
+  },
+  {
+    "Nombre": "JONATHAN CHAVEZ",
+    "Cargo": "ANALISTA DE INVENTARIO",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 319
+  },
+  {
+    "Nombre": "YARITZA QUEZADA",
+    "Cargo": "ANALISTA DE RECURSOS HUMANOS",
+    "CC": "SUCURSAL SANTIAGO",
+    "null": null,
+    "id": 320
+  },
+  {
+    "Nombre": "SURIMANA COLQUE",
+    "Cargo": "ASISTENTE DE VENTAS",
+    "CC": "SUCURSAL CALAMA",
+    "null": null,
+    "id": 321
+  },
+  {
+    "Nombre": "FRANCISCO CANNOBBIO",
+    "Cargo": "ASISTENTE COMERCIAL",
+    "CC": "SUCURSAL ANTOFAGASTA",
+    "null": null,
+    "id": 322
+  },
+  {
+    "Nombre": "FELIPE GIOVANETTI",
+    "Cargo": "JEFE LOGÍSTICA",
+    "CC": "CENTRO DE DISTRIBUCION LAMPA",
+    "null": null,
+    "id": 323
+  },
+  {
+    "Nombre": "DEMIAN VERGARA",
+    "Cargo": "DESARROLLADOR",
+    "CC": "SUCURSAL SANTIAGO",
+    "null": null,
+    "id": 324
+  }
+]

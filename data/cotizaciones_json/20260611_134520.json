@@ -1,0 +1,35 @@
+{
+    "id": "20260611_134520",
+    "fecha_guardado": "2026-06-11 13:45:20",
+    "usuario": "Soporte 1",
+    "fecha_cotizacion": "2026-06-11",
+    "fecha_larga": "",
+    "proveedor": "TRECK",
+    "rut_proveedor": "",
+    "folio": "COT. 7",
+    "cliente": "",
+    "correo_cliente": "",
+    "observacion": "",
+    "pdf_original": "20260611_124208_a77475.Treck.pdf",
+    "items": [
+        {
+            "comprar": true,
+            "cantidad": 1,
+            "detalle": "Notebook Lenovo ThinkBook 14 G6 ABP AMD Ryzen 5 - 7530U 16GB 1TB 14\" W11P SKU: 21KJCTO1WWCL",
+            "precio_unitario": 800000,
+            "total": 800000
+        },
+        {
+            "comprar": true,
+            "cantidad": 1,
+            "detalle": "Monitor LCD LG 24U421A - B 24\" Clase Full HD Pantalla curva - 16:9 - Negro - 60.5cm (23.8\") Viewable - Vertical Alignment (VA) - 1920 x 1080 - 16,7 Millones de colores -",
+            "precio_unitario": 78900,
+            "total": 78900
+        }
+    ],
+    "neto": 878900,
+    "iva": 166991,
+    "total": 1045891,
+    "zonas": [],
+    "estado": "registro_compra_mismo_diseno"
+}

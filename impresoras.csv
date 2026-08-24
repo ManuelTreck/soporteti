@@ -1,0 +1,58 @@
+﻿Identificador HH;Sucursal;Tipo Impresora;IP de Impresora
+4347224;Casa Matriz Taller Corporativo;Produccion;10.100.1.200
+1999541;Casa Matriz B2B Respaldo;Respaldo;
+2014636;Casa Matriz Ecommerce;Produccion;10.100.1.43
+4321121;Casa Matriz Impresora Oficinas;Produccion;10.100.1.38
+4347225;Casa Matriz Contabilidad;Produccion;10.100.1.41
+4311110;Casa Matriz Despacho;Produccion;10.100.1.191
+2014630;Casa Matriz B2B;Respaldo;10.100.1.240
+1966579;Casa Matriz Recepcion Ventas;Produccion;10.100.1.243
+2014628;Casa Matriz Informatica;Produccion;10.100.1.242
+3901561;Casa Matriz Gerencia Ventas;Produccion;10.100.1.14
+3901554;Casa Matriz Recepcion Gerencia;Produccion;10.100.1.47
+2014635;Casa Matriz RRHH;Respaldo;
+4347223;Casa Matriz Vendedores;Produccion;10.100.1.40
+3901565;Casa Matriz Oficinas Antigua;Produccion;
+2014632;Casa Matriz;Respaldo;
+3901570;Casa Matriz;Respaldo;
+4321111;Casa Matriz Sala de Ventas;Produccion;10.100.1.18
+4347226;Valle Grande;Produccion;10.100.16.160
+4347205;Valle Grande;Produccion;10.100.16.221
+4347211;Valle Grande;Produccion;10.100.16.222
+4347213;Valle Grande;Produccion;10.100.16.220
+3901566;La Serena;Manual;10.100.7.200
+4311113;La Serena;Manual;10.100.7.210
+1999586;Copiapo;Respaldo;
+3901557;Copiapo;Produccion;10.100.8.200
+1979522;Antofagasta;Produccion;10.100.9.200
+1999585;Antofagasta;Respaldo;
+4347259;Antofagasta;Produccion;10.100.9.201
+4143923;Viña del Mar;Respaldo;10.100.6.100
+2014637;Viña del Mar;Manual;10.100.6.200
+1979587;Concepcion;Respaldo;10.100.3.201
+3901567;Concepcion;Produccion;10.100.3.200
+1979524;Rancagua;Respaldo;
+4321108;Rancagua;Produccion;10.100.5.200
+1979579;Talca;Respaldo;
+4347227;Talca;Produccion;10.100.4.200
+4347210;Quilicura;Produccion;10.100.12.244
+1979527;Puerto Montt;Respaldo;
+3901568;Puerto Montt;Produccion;10.100.2.27
+4321112;Puerto Montt;Produccion;10.100.2.200
+1979578;Los Andes;Respaldo;
+4321110;Los Andes;Produccion;10.100.10.200
+1999580;Iquique;Respaldo;
+4347238;Iquique;Produccion;10.100.11.200
+1999579;Calama;Respaldo;10.100.18.222
+3901556;Calama;Produccion;10.100.18.221
+1979586;Temuco;Respaldo;
+4347231;Temuco;Manual;10.100.13.220
+2359587;Los Angeles;Respaldo;10.100.17.202
+4347233;Los Angeles;Produccion;10.100.17.201
+2071622;Punta Arenas;Respaldo;
+4347239;Punta Arenas;Produccion;10.100.15.200
+4321107;Antofagasta;Manual;10.100.9.200
+2014634;Salamanca;Produccion;10.100.14.201
+1966581;Salamanca;Respaldo;192.168.1.100
+1960530;Arica;Respaldo;10.100.19.200
+4347232;Arica;Produccion;10.100.19.200

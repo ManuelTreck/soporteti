@@ -1,0 +1,76 @@
+/* =========================================================
+   ESTILOS CORPORATIVOS - TRECK S.A. (Dashboard IT)
+   ========================================================= */
+:root {
+    /* Paleta de Colores Treck */
+    --treck-yellow: #ffc107;      /* Amarillo/Naranjo corporativo para botones y acentos */
+    --treck-yellow-hover: #e0a800;/* Color al pasar el mouse */
+    --treck-black: #000000;       /* Negro puro para menú y cabeceras */
+    --treck-dark: #1a1a1a;        /* Gris muy oscuro */
+    --bg-color: #f4f6f9;          /* Fondo gris claro para que resalten las tablas blancas */
+    --text-dark: #333333;         /* Texto principal */
+    --text-light: #ffffff;        /* Texto en fondos oscuros */
+    --border-color: #e5e7eb;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+body { display: flex; height: 100vh; background-color: var(--bg-color); overflow: hidden; color: var(--text-dark); }
+
+/* --- MENÚ LATERAL (SIDEBAR) --- */
+.sidebar { width: 250px; background: var(--treck-black); color: var(--text-light); flex-shrink: 0; display: flex; flex-direction: column; }
+.sidebar-header { height: 70px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px; background: var(--treck-dark); letter-spacing: 1px; color: var(--treck-yellow); border-bottom: 2px solid var(--treck-yellow); }
+.nav-menu { padding-top: 15px; flex: 1; overflow-y: auto; }
+.nav-menu a { display: block; padding: 14px 20px; color: #a0aec0; text-decoration: none; font-size: 14px; border-left: 4px solid transparent; transition: 0.2s; font-weight: 500; }
+.nav-menu a:hover { background: #222222; color: var(--text-light); }
+.nav-menu a.active { background: var(--treck-dark); color: var(--treck-yellow); border-left-color: var(--treck-yellow); font-weight: bold; }
+.nav-menu a i { margin-right: 12px; width: 20px; text-align: center; }
+
+/* --- BARRA SUPERIOR (TOPBAR) --- */
+.main-content { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.topbar { height: 70px; background: var(--text-light); color: var(--treck-black); display: flex; align-items: center; justify-content: space-between; padding: 0 30px; border-bottom: 1px solid var(--border-color); box-shadow: 0 2px 10px rgba(0,0,0,0.02); }
+.topbar-title { font-size: 18px; font-weight: 700; }
+
+/* --- ESTRUCTURA DE PÁGINA --- */
+.page-content { padding: 25px; display: flex; gap: 20px; height: calc(100vh - 70px); overflow: hidden; }
+.form-column { width: 30%; flex-shrink: 0; overflow-y: auto; padding-right: 5px; }
+.table-column { width: 70%; flex-grow: 1; overflow-y: auto; padding-right: 5px; }
+
+/* Scrollbars modernos */
+.form-column::-webkit-scrollbar, .table-column::-webkit-scrollbar { width: 6px; }
+.form-column::-webkit-scrollbar-track, .table-column::-webkit-scrollbar-track { background: transparent; }
+.form-column::-webkit-scrollbar-thumb, .table-column::-webkit-scrollbar-thumb { background: #ccc; border-radius: 4px; }
+
+/* --- CAJAS BLANCAS (BOXES) --- */
+.box { background: var(--text-light); border-radius: 8px; border-top: 4px solid var(--treck-black); box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); padding: 20px; margin-bottom: 20px; }
+.box-title { font-size: 15px; font-weight: 700; margin-bottom: 15px; border-bottom: 1px solid #eee; padding-bottom: 10px; color: var(--treck-black); text-transform: uppercase; }
+
+/* --- FORMULARIOS --- */
+.form-group { margin-bottom: 15px; }
+.form-group label { display: block; font-size: 11px; font-weight: 700; color: #666; margin-bottom: 5px; text-transform: uppercase; }
+.form-control { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; font-size: 13px; outline: none; transition: 0.3s; }
+.form-control:focus { border-color: var(--treck-yellow); box-shadow: 0 0 0 3px rgba(255,193,7,0.15); }
+
+/* --- BOTONES CORPORATIVOS --- */
+.btn-save { background: var(--treck-yellow); color: var(--treck-black); border: none; padding: 10px 15px; width: 100%; font-weight: 800; cursor: pointer; border-radius: 4px; margin-top: 10px; transition: 0.3s; text-transform: uppercase; }
+.btn-save:hover { background: var(--treck-yellow-hover); }
+.btn-clear { background: var(--treck-black); color: var(--text-light); border: none; padding: 10px 15px; font-weight: bold; cursor: pointer; border-radius: 4px; margin-top: 10px; transition: 0.3s; }
+.btn-clear:hover { background: #333333; }
+.btn-pdf { background: #dc3545; color: white; border: none; padding: 10px 20px; border-radius: 25px; cursor: pointer; font-weight: bold; transition: 0.3s; white-space: nowrap; }
+.btn-pdf:hover { background: #c82333; }
+.btn-pedido-lista { background: var(--treck-yellow); color: var(--treck-black); padding: 5px 10px; border-radius: 4px; text-decoration: none; font-size: 11px; font-weight: 800; margin-right: 5px; display: none; border: 1px solid #d39e00; transition: 0.2s; }
+.btn-pedido-lista:hover { background: var(--treck-yellow-hover); }
+
+/* --- TABLAS --- */
+table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+th { background: #f8f9fa; padding: 12px 10px; text-align: left; font-size: 11px; text-transform: uppercase; color: #666; border-bottom: 2px solid #eee; }
+td { padding: 12px 10px; border-bottom: 1px solid #eee; font-size: 13px; vertical-align: middle; }
+.badge { padding: 5px 8px; border-radius: 4px; color: white; font-size: 11px; font-weight: bold; display: inline-block; min-width: 75px; text-align: center; }
+.contador-num { font-size: 14px; font-weight: bold; color: var(--treck-black); font-family: monospace; }
+
+/* --- BUSCADOR Y ESTADÍSTICAS --- */
+.search-container { position: relative; display: flex; align-items: center; width: 100%; }
+.search-container i { position: absolute; left: 15px; color: #888; pointer-events: none; z-index: 5; }
+.search-input { width: 100%; padding: 10px 15px 10px 40px; border: 1px solid #ccc; border-radius: 25px; outline: none; font-size: 13px; transition: 0.3s; box-sizing: border-box; }
+.search-input:focus { border-color: var(--treck-yellow); }
+.stat-card { padding: 15px 5px; border-radius: 6px; text-align: center; display: flex; flex-direction: column; justify-content: center; }
+.stat-num { font-size: 24px; font-weight: 900; margin-bottom: 2px; color: var(--treck-black); }
