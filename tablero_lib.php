@@ -38,9 +38,9 @@ function asegurarTablaIndexTareas(PDO $pdo): void {
             `descripcion` TEXT DEFAULT NULL,
             `encargado` VARCHAR(120) NOT NULL DEFAULT '',
             `para_quien` VARCHAR(120) NOT NULL DEFAULT '',
-            /* Los cuatro pasos de una compra. El tablero de tareas usa solo tres:
-               orden_compra es propio de Gestión de compras. */
-            `estado` ENUM('por_hacer','en_curso','orden_compra','listo') NOT NULL DEFAULT 'por_hacer',
+            /* Los estados de una compra. El tablero de tareas usa solo tres:
+               orden_compra y cancelado son propios de Gestión de compras. */
+            `estado` ENUM('por_hacer','en_curso','orden_compra','listo','cancelado') NOT NULL DEFAULT 'por_hacer',
             /* Las tareas y las compras viven en la misma tabla y comparten el
                motor (el reloj, los estados, el borrado). Se separan al mostrarlas. */
             `tipo` ENUM('tarea','compra') NOT NULL DEFAULT 'tarea',
@@ -61,7 +61,7 @@ function asegurarTablaIndexTareas(PDO $pdo): void {
         foreach ($pdo->query("SHOW COLUMNS FROM index_tareas") as $col) {
             $columnas[] = $col['Field'] ?? '';
         }
-        /* La tabla ya existía con tres estados: se le agrega orden_compra sin perder
+        /* La tabla ya existía con menos estados: se agregan los nuevos sin perder
            nada. Solo se cambia si de verdad falta, para no correr un ALTER cada vez
            que se abre una página. */
         try {
@@ -69,8 +69,8 @@ function asegurarTablaIndexTareas(PDO $pdo): void {
             foreach ($pdo->query("SHOW COLUMNS FROM index_tareas LIKE 'estado'") as $col) {
                 $def = (string)($col['Type'] ?? '');
             }
-            if ($def !== '' && strpos($def, 'orden_compra') === false) {
-                $pdo->exec("ALTER TABLE index_tareas MODIFY COLUMN `estado` ENUM('por_hacer','en_curso','orden_compra','listo') NOT NULL DEFAULT 'por_hacer'");
+            if ($def !== '' && (strpos($def, 'orden_compra') === false || strpos($def, 'cancelado') === false)) {
+                $pdo->exec("ALTER TABLE index_tareas MODIFY COLUMN `estado` ENUM('por_hacer','en_curso','orden_compra','listo','cancelado') NOT NULL DEFAULT 'por_hacer'");
             }
         } catch (Throwable $e) {
             /* Sin permiso para alterar, el tablero sigue con los tres de antes. */
@@ -112,13 +112,13 @@ function asegurarTablaIndexTareas(PDO $pdo): void {
 
 /*
    LOS ESTADOS, EN UN SOLO LUGAR
-   ESTADOS_TABLERO   los cuatro que acepta la base.
+   ESTADOS_TABLERO   los estados que acepta la base.
    ESTADOS_CORRIENDO los que hacen correr el reloj: mientras se cotiza y mientras
                      se espera la orden de compra, la compra sigue en manos de uno.
-                     Al quedar Comprada el reloj se detiene.
+                     Al quedar Comprada o Cancelada el reloj se detiene.
 */
 function estadosTablero(): array {
-    return ['por_hacer', 'en_curso', 'orden_compra', 'listo'];
+    return ['por_hacer', 'en_curso', 'orden_compra', 'listo', 'cancelado'];
 }
 
 function estadosConRelojCorriendo(): array {
@@ -382,7 +382,8 @@ function tableroCargarFilas(PDO $pdo, string $tipo): array
         'por_hacer' => [],
         'en_curso' => [],
         'orden_compra' => [],
-        'listo' => []
+        'listo' => [],
+        'cancelado' => []
     ];
 
     $tipo = ($tipo === 'compra') ? 'compra' : 'tarea';
@@ -400,7 +401,7 @@ function tableroCargarFilas(PDO $pdo, string $tipo): array
             FROM index_tareas
             WHERE tipo = ?
             ORDER BY
-                FIELD(estado, 'por_hacer','en_curso','orden_compra','listo'),
+                FIELD(estado, 'por_hacer','en_curso','orden_compra','listo','cancelado'),
                 actualizado_en DESC,
                 id DESC
         ");
@@ -427,7 +428,8 @@ function tableroEnOrden(array $filas): array
         $filas['en_curso'] ?? [],
         $filas['orden_compra'] ?? [],
         $filas['por_hacer'] ?? [],
-        $filas['listo'] ?? []
+        $filas['listo'] ?? [],
+        $filas['cancelado'] ?? []
     );
 }
 
@@ -536,7 +538,9 @@ function tableroEstilos(): void
            amarillo vivo de lo que se está cotizando. */
         .fila-tarea.estado-orden_compra .col-num{box-shadow:inset 4px 0 0 #8a6500;}
         .fila-tarea.estado-listo .col-num{box-shadow:inset 4px 0 0 var(--green);}
+        .fila-tarea.estado-cancelado .col-num{box-shadow:inset 4px 0 0 #6b7280;}
         .fila-tarea.estado-listo .col-tarea b{color:#6b7280;text-decoration:line-through;}
+        .fila-tarea.estado-cancelado .col-tarea b{color:#6b7280;text-decoration:line-through;}
 
         /* El estado se cambia acá mismo: al elegir, se guarda y el reloj arranca o se para. */
         .select-estado-tarea{
@@ -547,6 +551,7 @@ function tableroEstilos(): void
         .fila-tarea.estado-en_curso .select-estado-tarea{background:#fff8e1;border-color:#ffe08a;}
         .fila-tarea.estado-orden_compra .select-estado-tarea{background:#fffdf3;border-color:#c8a200;color:#6b5200;}
         .fila-tarea.estado-listo .select-estado-tarea{background:#ecfdf5;border-color:#a7f3d0;}
+        .fila-tarea.estado-cancelado .select-estado-tarea{background:#f3f4f6;border-color:#cbd5e1;color:#4b5563;}
 
         /* Estado y Tiempo van centrados en su columna, con el rótulo de arriba
            centrado igual, para que no queden pegados al borde de la izquierda. */
@@ -648,7 +653,7 @@ function pintarRelojFila(fila, segundos, corriendo){
 /* Deja la fila con los colores del estado que le corresponde. */
 function marcarEstadoEnFila(fila, estado){
     if (!fila) return;
-    fila.classList.remove('estado-por_hacer', 'estado-en_curso', 'estado-orden_compra', 'estado-listo');
+    fila.classList.remove('estado-por_hacer', 'estado-en_curso', 'estado-orden_compra', 'estado-listo', 'estado-cancelado');
     fila.classList.add('estado-' + estado);
     fila.dataset.currentEstado = estado;
 
@@ -840,4 +845,3 @@ document.querySelectorAll('.task-tiempo[data-corriendo="1"]').forEach(chip => {
 avanzarRelojesDeTareas();
     <?php
 }
-

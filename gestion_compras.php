@@ -601,7 +601,7 @@ try {
 $puedeEditar = function_exists('esAdmin') ? esAdmin() : false;
 
 /*
-   LOS CUATRO PASOS DE UNA COMPRA, CON EL NOMBRE QUE SE VE EN PANTALLA
+   LOS ESTADOS DE UNA COMPRA, CON EL NOMBRE QUE SE VE EN PANTALLA
    La clave es lo que guarda la base (tablero_lib.php) y el texto es lo que lee
    la persona. Está en un solo lugar para que el botón, la lista que se abre y el
    desplegable escondido digan siempre lo mismo.
@@ -613,6 +613,7 @@ function estadosCompraTablero(): array
         'en_curso'     => 'Cotizando',
         'orden_compra' => 'Orden solicitada',
         'listo'        => 'Comprada',
+        'cancelado'    => 'Cancelada',
     ];
 }
 
@@ -938,28 +939,21 @@ try {
         /* =========================================================
            UN COLOR POR ESTADO EN EL TABLERO DE COMPRAS
 
-           Antes todo se veía amarillo y no se distinguía en qué iba cada compra.
-           Ahora cada paso tiene su color:
-
-             gris    · Por comprar                 todavía no se hace nada
-             rojo    · Cotizando                   se están pidiendo precios
-             amarillo· Orden de compra solicitada  la OC ya salió, se espera
-             verde   · Comprada                    llegó, listo
+           Colores suaves para distinguir estados sin que el tablero se vea
+           chillón. El menú abierto queda neutro; el color aparece en la fila.
 
            Va acá y no en tablero_lib.php a propósito: es del tablero de compras.
            En la portada el tablero de tareas se queda con sus colores de siempre,
            donde el amarillo es "en curso".
            ========================================================= */
-        #gcTableroCompras .fila-tarea.estado-por_hacer .col-num { box-shadow: inset 4px 0 0 #9ca3af; }
+        #gcTableroCompras .fila-tarea.estado-por_hacer .col-num { box-shadow: inset 4px 0 0 #94a3b8; }
+        #gcTableroCompras .fila-tarea.estado-en_curso .col-num { box-shadow: inset 4px 0 0 #d8a48f; }
+        #gcTableroCompras .fila-tarea.estado-orden_compra .col-num { box-shadow: inset 4px 0 0 #c7a252; }
+        #gcTableroCompras .fila-tarea.estado-listo .col-num { box-shadow: inset 4px 0 0 #6aa889; }
+        #gcTableroCompras .fila-tarea.estado-cancelado .col-num { box-shadow: inset 4px 0 0 #c97b7b; }
+        #gcTableroCompras .fila-tarea.estado-cancelado .col-tarea b { color: #6b7280; text-decoration: line-through; }
 
-        #gcTableroCompras .fila-tarea.estado-en_curso .col-num { box-shadow: inset 4px 0 0 var(--red); }
-
-        #gcTableroCompras .fila-tarea.estado-orden_compra .col-num { box-shadow: inset 4px 0 0 var(--yellow); }
-
-        #gcTableroCompras .fila-tarea.estado-listo .col-num { box-shadow: inset 4px 0 0 var(--green); }
-
-        /* La lista que se abre al apretar: cada opción con el color de su estado, así
-           se elige mirando el color y no leyendo. */
+        /* La lista que se abre al apretar: todas las opciones comparten el mismo tono. */
 
         /* =========================================================
            EL SELECTOR DE ESTADO, HECHO POR NOSOTROS
@@ -967,7 +961,7 @@ try {
            El desplegable del navegador pinta la opción elegida con el azul de
            Windows y eso no se puede cambiar con CSS. Así que ese desplegable
            queda escondido —el motor del tablero sigue trabajando con él— y
-           arriba se ve este botón, con el color del estado.
+           arriba se ve este botón, con el estado escrito.
 
            La lista que se abre es una sola para todo el tablero (#gcEstadoLista)
            y va pegada al body con position:fixed, igual que el globito de la
@@ -979,22 +973,28 @@ try {
         .gc-estado-real { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
         .gc-estado-btn {
-            width: 100%; height: 24px; border: 1px solid #d8dde3; border-radius: 7px; background: #fff;
-            font-family: inherit; font-size: 10.5px; font-weight: 900; color: #111; cursor: pointer;
+            width: 100%; height: 24px; border: 1px solid #cbd5e1; border-radius: 7px; background: #f8fafc;
+            font-family: inherit; font-size: 10.5px; font-weight: 900; color: #1f2937; cursor: pointer;
             padding: 0 6px; display: flex; align-items: center; justify-content: space-between; gap: 5px;
         }
         .gc-estado-btn i { font-size: 8px; opacity: .55; }
         .gc-estado-texto { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-        /* El color de cada paso, el mismo del botón y de la lista. */
+        /* El menú abierto queda neutro; los colores se aplican solo al botón ya elegido. */
         #gcTableroCompras .estado-por_hacer .gc-estado-btn,
-        #gcEstadoLista .gc-estado-op.estado-por_hacer { background: #f4f6f8; border-color: #d8dde3; color: #4b5563; }
+        #gcEstadoLista .gc-estado-op.estado-por_hacer,
         #gcTableroCompras .estado-en_curso .gc-estado-btn,
-        #gcEstadoLista .gc-estado-op.estado-en_curso { background: #fee2e2; border-color: #fecaca; color: #b91c1c; }
+        #gcEstadoLista .gc-estado-op.estado-en_curso,
         #gcTableroCompras .estado-orden_compra .gc-estado-btn,
-        #gcEstadoLista .gc-estado-op.estado-orden_compra { background: #fff8e1; border-color: #ffe08a; color: #6b5200; }
+        #gcEstadoLista .gc-estado-op.estado-orden_compra,
         #gcTableroCompras .estado-listo .gc-estado-btn,
-        #gcEstadoLista .gc-estado-op.estado-listo { background: #ecfdf5; border-color: #a7f3d0; color: #166534; }
+        #gcEstadoLista .gc-estado-op.estado-listo,
+        #gcTableroCompras .estado-cancelado .gc-estado-btn,
+        #gcEstadoLista .gc-estado-op.estado-cancelado { background: #f8fafc; border-color: #cbd5e1; color: #1f2937; }
+        #gcTableroCompras .estado-en_curso .gc-estado-btn { background: #fff1ed; border-color: #e8b8a7; color: #8a4b3a; }
+        #gcTableroCompras .estado-orden_compra .gc-estado-btn { background: #fff8e6; border-color: #dec27a; color: #735b12; }
+        #gcTableroCompras .estado-listo .gc-estado-btn { background: #edf8f2; border-color: #9bcfb3; color: #1f6b45; }
+        #gcTableroCompras .estado-cancelado .gc-estado-btn { background: #fff0f0; border-color: #e1a5a5; color: #9b2f2f; }
 
         /* La lista que se abre. */
         #gcEstadoLista {
@@ -1593,9 +1593,9 @@ try {
                                     <td title="<?= h($pidioTb) ?>"><?= $pidioTb !== '' ? h($pidioTb) : $vacioTb ?></td>
                                     <td title="<?= h($paraTb) ?>"><?= $paraTb !== '' ? h($paraTb) : $vacioTb ?></td>
                                     <td class="col-estado">
-                                        <?php /* Los cuatro pasos de una compra. Mientras se cotiza y mientras se
+                                        <?php /* Los estados de una compra. Mientras se cotiza y mientras se
                                                  espera la orden de compra el reloj corre; al quedar Comprada se
-                                                 detiene.
+                                                 detiene. Cancelada también queda detenida.
 
                                                  El desplegable de verdad va escondido: con él trabaja el motor del
                                                  tablero (tablero_lib.php). Arriba se ve un botón nuestro, porque el
