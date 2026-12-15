@@ -577,11 +577,13 @@ function validarAnexoSeleccionadoRegistro(PDO $pdo, $anexo, $rutActual = '') {
 
     $rutActual = normalizarRut($rutActual);
 
+    asegurarColumnasAnexos($pdo);
     $stmt = $pdo->prepare("
         SELECT
             a.anexo,
             a.estado_excel,
             a.nombre_excel,
+            COALESCE(a.compartido, 0) AS compartido,
             u.nombre AS asignado_en_usuarios,
             u.rut AS rut_usuario
         FROM anexos_maestro a
@@ -597,6 +599,10 @@ function validarAnexoSeleccionadoRegistro(PDO $pdo, $anexo, $rutActual = '') {
     if (!$row) {
         throw new Exception('El anexo ' . $anexo . ' no existe en el maestro. Debes seleccionarlo desde el listado.');
     }
+
+    /* Un compartido (recepción, puesto) lo usan varios: se le puede dar a una
+       persona más aunque ya lo tengan otros. */
+    if ((int)($row['compartido'] ?? 0) === 1) return;
 
     if (trim((string)($row['asignado_en_usuarios'] ?? '')) !== '') {
         throw new Exception('El anexo ' . $anexo . ' ya está asignado en usuarios a: ' . $row['asignado_en_usuarios'] . '.');
@@ -679,8 +685,10 @@ try {
        - anexos_maestro trae el catálogo completo del Excel.
        - usuarios.anexo manda sobre lo realmente asignado.
        - En pantalla se muestran TODOS: libres, ocupados por Excel y ocupados por usuarios.
-       - Solo se permite USAR los que están LIBRES en Excel y no aparecen en usuarios.anexo.
+       - Solo se permite USAR los que están LIBRES en Excel y no aparecen en usuarios.anexo,
+         o los compartidos (recepciones y puestos), que los usan varios.
     */
+    asegurarColumnasAnexos($pdo);
     $stmt = $pdo->query("
         SELECT
             a.id,
@@ -692,6 +700,7 @@ try {
             u.nombre AS asignado_en_usuarios,
             u.rut AS rut_usuario,
             CASE
+                WHEN COALESCE(a.compartido, 0) = 1 THEN 'COMPARTIDO'
                 WHEN u.nombre IS NOT NULL AND TRIM(u.nombre) <> '' THEN 'OCUPADO EN SISTEMA'
                 WHEN UPPER(TRIM(a.estado_excel)) = 'OCUPADO' THEN 'OCUPADO SEGUN EXCEL'
                 ELSE 'LIBRE PARA ASIGNAR'
@@ -701,7 +710,16 @@ try {
             ON TRIM(u.anexo) COLLATE utf8mb4_general_ci = TRIM(a.anexo) COLLATE utf8mb4_general_ci
         ORDER BY CAST(a.anexo AS UNSIGNED) ASC
     ");
-    $anexos_disponibles = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    /* Un compartido lo tienen varios y el JOIN lo trae una vez por cada uno:
+       queda una sola fila por anexo, con los nombres juntos. */
+    $anexos_disponibles = [];
+    foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $filaAx) {
+        $claveAx = trim((string)$filaAx['anexo']);
+        if (!isset($anexos_disponibles[$claveAx])) { $anexos_disponibles[$claveAx] = $filaAx; continue; }
+        $otroAx = trim((string)$filaAx['asignado_en_usuarios']);
+        if ($otroAx !== '') $anexos_disponibles[$claveAx]['asignado_en_usuarios'] = trim($anexos_disponibles[$claveAx]['asignado_en_usuarios'] . ', ' . $otroAx, ', ');
+    }
+    $anexos_disponibles = array_values($anexos_disponibles);
 } catch (Throwable $e) {
     $anexos_disponibles = [];
 }
@@ -711,7 +729,7 @@ $anexos_libres_total = 0;
 $anexos_ocupados_total = 0;
 foreach ($anexos_disponibles as $ax) {
     $estadoRealAx = strtoupper(trim((string)($ax['estado_real'] ?? '')));
-    if ($estadoRealAx === 'LIBRE PARA ASIGNAR') {
+    if ($estadoRealAx === 'LIBRE PARA ASIGNAR' || $estadoRealAx === 'COMPARTIDO') {
         $anexos_libres_total++;
     } else {
         $anexos_ocupados_total++;
@@ -2985,7 +3003,7 @@ INF  Informatica</pre>
             'mac' => limpio($a['mac'] ?? ''),
             'asignado_en_usuarios' => $asignado,
             'rut_usuario' => limpio($a['rut_usuario'] ?? ''),
-            'puede_usarse' => (mb_strtoupper($estadoReal, 'UTF-8') === 'LIBRE PARA ASIGNAR'),
+            'puede_usarse' => in_array(mb_strtoupper($estadoReal, 'UTF-8'), ['LIBRE PARA ASIGNAR', 'COMPARTIDO'], true),
             'search' => mb_strtolower(limpio($a['anexo'] ?? '') . ' ' . $nombreExcel . ' ' . limpio($a['sucursal'] ?? '') . ' ' . limpio($a['mac'] ?? '') . ' ' . $asignado . ' ' . $estadoReal, 'UTF-8')
         ];
     }, $anexos_disponibles), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
@@ -3254,9 +3272,12 @@ function filtrarAnexosDisponiblesRegistro(mostrarTodo = false) {
         const libre = !!a.puede_usarse || estadoReal === 'LIBRE PARA ASIGNAR';
         const ocupadoSistema = estadoReal === 'OCUPADO EN SISTEMA';
         const ocupadoExcel = estadoReal === 'OCUPADO SEGUN EXCEL';
+        const compartido = estadoReal === 'COMPARTIDO';
         const titulo = 'Anexo ' + (a.anexo || 'N/A') + (a.sucursal ? ' · ' + a.sucursal : '');
         let asignado = '';
-        if (ocupadoSistema && a.asignado_en_usuarios) {
+        if (compartido) {
+            asignado = 'Compartido' + (a.asignado_en_usuarios ? ': lo usan ' + a.asignado_en_usuarios : (a.nombre_excel ? ': ' + a.nombre_excel : ''));
+        } else if (ocupadoSistema && a.asignado_en_usuarios) {
             asignado = 'Asignado a: ' + a.asignado_en_usuarios;
         } else if (ocupadoExcel && a.nombre_excel) {
             asignado = 'Asignado a: ' + a.nombre_excel;
@@ -3265,16 +3286,18 @@ function filtrarAnexosDisponiblesRegistro(mostrarTodo = false) {
         } else {
             asignado = 'Libre para asignar';
         }
-        const persona = ocupadoSistema
-            ? (a.asignado_en_usuarios || '')
-            : (ocupadoExcel ? (a.nombre_excel || '') : 'Disponible');
+        const persona = compartido
+            ? asignado
+            : (ocupadoSistema
+                ? (a.asignado_en_usuarios || '')
+                : (ocupadoExcel ? (a.nombre_excel || '') : 'Disponible'));
         const sucursalTxt = a.sucursal ? 'Sucursal: ' + a.sucursal : 'Sin sucursal';
         const sub = [
             sucursalTxt,
             persona
         ].filter(Boolean).join(' · ');
         const pill = libre
-            ? '<span class="anexo-pill-free">Usar</span>'
+            ? '<span class="anexo-pill-free">' + (compartido ? 'Compartido' : 'Usar') + '</span>'
             : `<span class="anexo-pill-busy ${ocupadoExcel ? 'anexo-pill-excel' : ''}">Ocupado</span>`;
         const disabledClass = libre ? '' : ' disabled';
         const action = libre ? `onclick="cargarAnexoDesdeResultado(${idx})"` : `onclick="alert('Este anexo no está libre para asignar. ${escapeHtmlJs(asignado)}')"`;

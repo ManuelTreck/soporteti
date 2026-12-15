@@ -82,6 +82,8 @@ $tiposMime = [
     'jpeg' => 'image/jpeg',
     'png'  => 'image/png',
     'csv'  => 'text/csv',
+    'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'xlsm' => 'application/vnd.ms-excel.sheet.macroEnabled.12',
 ];
 $mime = $tiposMime[$ext] ?? 'application/octet-stream';
 

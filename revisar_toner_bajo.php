@@ -262,7 +262,7 @@ function destinoAlertaToner(array $alerta, array $credSucursal, array $fallbackT
                 'sucursal' => 'Casa Matriz',
                 'detalle' => 'Despacho',
                 'correos' => [
-                    'nancy.cornejo@treck.cl',
+                    'roberto.zamorano@treck.cl',
                 ],
             ];
         }
@@ -457,7 +457,9 @@ function limpiarNumero($valor) {
     $txt = trim((string)$valor);
     if ($txt === '' || strtoupper($txt) === 'N/A') return 'N/A';
     if (!is_numeric($txt)) return $txt;
-    return number_format((int)$txt, 0, ',', '.');
+    /* Solo el número, sin puntos de miles: se copia tal cual al formulario de
+       Dimacofi, que no acepta "171.943". */
+    return (string)(int)$txt;
 }
 
 // =========================================================

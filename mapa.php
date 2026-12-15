@@ -265,9 +265,11 @@ function anexoDisponibleParaUsuarioMapa(PDO $pdo, $anexo, $nombreActual) {
            del sistema, o en el Excel aparece con dueño (nombre_excel) o marcado
            como OCUPADO. Así las dos pantallas dicen lo mismo.
         */
+        asegurarColumnasAnexos($pdo);
         $stmt = $pdo->prepare("
             SELECT TRIM(COALESCE(nombre_excel,'')) AS nombre_excel,
-                   UPPER(TRIM(COALESCE(estado_excel,''))) AS estado_excel
+                   UPPER(TRIM(COALESCE(estado_excel,''))) AS estado_excel,
+                   COALESCE(compartido, 0) AS compartido
             FROM anexos_maestro
             WHERE CAST(TRIM(COALESCE(anexo,'')) AS UNSIGNED) = CAST(? AS UNSIGNED)
             LIMIT 1
@@ -275,6 +277,10 @@ function anexoDisponibleParaUsuarioMapa(PDO $pdo, $anexo, $nombreActual) {
         $stmt->execute([$anexoNum]);
         $filaMaestro = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$filaMaestro) return false;
+
+        /* Un compartido (recepción, puesto) lo usan varios: se le puede dar a
+           una persona más aunque ya lo tengan otros. */
+        if ((int)$filaMaestro['compartido'] === 1) return true;
 
         if (trim((string)$filaMaestro['nombre_excel']) !== '' || $filaMaestro['estado_excel'] === 'OCUPADO') {
             return false;
@@ -310,6 +316,7 @@ function anexoDisponibleParaUsuarioMapa(PDO $pdo, $anexo, $nombreActual) {
 
 function anexosMaestroOpcionesMapa(PDO $pdo, $nombreActual = '') {
     $nombreActual = trim((string)$nombreActual);
+    asegurarColumnasAnexos($pdo);   /* la columna compartido, antes de leerla */
     try {
         $stmt = $pdo->prepare("
             SELECT
@@ -320,9 +327,12 @@ function anexosMaestroOpcionesMapa(PDO $pdo, $nombreActual = '') {
                 a.sucursal,
                 a.mac,
                 u.nombre AS asignado_en_usuarios,
+                COALESCE(a.compartido, 0) AS compartido,
                 /* Mismo criterio que la ficha de usuarios.php: ocupado si lo tiene
-                   alguien del sistema, o si el Excel trae dueño o lo marca OCUPADO. */
+                   alguien del sistema, o si el Excel trae dueño o lo marca OCUPADO.
+                   Un compartido se puede elegir igual. */
                 CASE
+                    WHEN COALESCE(a.compartido, 0) = 1 THEN 'COMPARTIDO'
                     WHEN u.nombre IS NOT NULL AND TRIM(u.nombre) <> '' THEN 'OCUPADO_SISTEMA'
                     WHEN TRIM(COALESCE(a.nombre_excel, '')) <> '' THEN 'OCUPADO_EXCEL'
                     WHEN UPPER(TRIM(COALESCE(a.estado_excel, ''))) = 'OCUPADO' THEN 'OCUPADO_EXCEL'
@@ -335,10 +345,21 @@ function anexosMaestroOpcionesMapa(PDO $pdo, $nombreActual = '') {
             FROM anexos_maestro a
             LEFT JOIN usuarios u
                 ON TRIM(u.anexo) COLLATE utf8mb4_general_ci = TRIM(a.anexo) COLLATE utf8mb4_general_ci
-            ORDER BY CAST(a.anexo AS UNSIGNED) ASC, a.anexo ASC
+            ORDER BY CAST(a.anexo AS UNSIGNED) ASC, a.anexo ASC,
+                     (LOWER(TRIM(COALESCE(u.nombre, ''))) = LOWER(TRIM(?))) DESC
         ");
-        $stmt->execute([$nombreActual]);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $stmt->execute([$nombreActual, $nombreActual]);
+        /* Un compartido lo tienen varios y el JOIN lo trae una vez por cada uno:
+           queda una sola fila por anexo, con todos los nombres juntos. Si uno
+           de ellos es la persona del mapa, esa fila manda (es "el suyo"). */
+        $porAnexo = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $fila) {
+            $clave = trim((string)$fila['anexo']);
+            if (!isset($porAnexo[$clave])) { $porAnexo[$clave] = $fila; continue; }
+            $otro = trim((string)$fila['asignado_en_usuarios']);
+            if ($otro !== '') $porAnexo[$clave]['asignado_en_usuarios'] = trim($porAnexo[$clave]['asignado_en_usuarios'] . ', ' . $otro, ', ');
+        }
+        return array_values($porAnexo);
     } catch (Throwable $e) {
         return [];
     }
@@ -1587,6 +1608,21 @@ if ($usuario) {
         .card-body{padding:16px 17px;font-size:12px;} .card-user{border-top-color:#111}.card-pc{border-top-color:var(--cyan)}.card-pc .card-header{color:var(--cyan)}.card-mobile{border-top-color:var(--yellow)}.card-mobile .card-header{color:#8a6500}.card-mail{border-top-color:var(--green)}.card-mail .card-header{color:var(--green)}.card-remote{border-top-color:var(--red)}.card-remote .card-header{color:var(--red)}.card-sap{border-top-color:#f39c12}.card-sap .card-header{color:#b36b00}.card-cotizador{border-top-color:#111}.card-cotizador .card-header{color:#111}.card-print{border-top-color:var(--purple)}.card-print .card-header{color:var(--purple)}
         .card.compact-empty{box-shadow:0 5px 15px rgba(0,0,0,.055);transition:.18s ease;}
         .card.compact-empty.is-collapsed .card-body{display:none;}
+        /* Compras: amarillo Treck oscuro, para no confundirla con Teléfono. */
+        .column-compras{margin-left:12px}.card-compras{border-top-color:#c9a227}.card-compras .card-header{color:#7a5a00}
+        .card-compras .edit-card-btn{text-decoration:none}
+        .card-compras .compras-cuenta{background:#fff4d6;color:#7a5a00}
+        .compras-vacio{margin:0;color:#5b6675;font-weight:700;line-height:1.5}
+        .compra-mapa{border:1px solid #eee;border-radius:9px;overflow:hidden;margin:0 0 9px}
+        .compra-mapa:last-child{margin-bottom:0}
+        .compra-mapa-cab{display:flex;align-items:center;gap:10px;padding:8px 10px;background:#fafbfc;text-decoration:none;color:#111}
+        .compra-mapa-cab:hover{background:#fffbea}
+        .compra-mapa-cab > .fa-folder{font-size:22px;color:#ffc107}
+        .compra-mapa-nombre{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+        .compra-mapa-nombre b{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+        .compra-mapa-nombre small{font-size:10.5px;font-weight:700;color:#5b6675}
+        .compra-mapa-ir{font-size:11px;color:#9aa3ad}
+        .compra-mapa-cab{border-radius:9px}
         .card.compact-empty.is-collapsed .card-header{min-height:52px;border-bottom:none;}
         .card.compact-empty:not(.is-collapsed) .card-header{border-bottom:1px solid #eee;}
         .mini-status-card{margin-left:auto;border-radius:999px;padding:4px 8px;background:#f1f3f6;color:#666;font-size:9.5px;font-weight:900;text-transform:uppercase;white-space:nowrap;}
@@ -1620,6 +1656,7 @@ if ($usuario) {
         }
         .card.compact-empty .toggle-empty-card-btn{justify-self:end !important;}
         .card.compact-empty .edit-card-btn{justify-self:end !important;}
+        .btn-copiar-dato{margin-left:7px;vertical-align:middle;border:0;background:none;color:#9aa3ad;padding:0 2px;font-size:13px;line-height:1;cursor:pointer}.btn-copiar-dato:hover{color:#111}.btn-copiar-dato.copiado{color:#16a34a}
         .data-row{display:grid;grid-template-columns:108px minmax(0,1fr);gap:10px;padding:7px 0;border-bottom:1px dashed #e8e8e8;align-items:start;} .data-row:last-child{border-bottom:none}.data-label{color:#666;font-weight:800}.data-val{font-weight:900;color:#111;text-align:right;word-break:break-word;line-height:1.25}.danger-text{color:var(--red)} .connector-right{display:flex;align-items:center;justify-content:center;color:#b8b8b8;font-size:22px;padding-top:58px;min-width:26px;}
         .mobile-subtitle{height:30px;border-radius:8px;margin:4px 0 7px;padding:0 10px;display:flex;align-items:center;gap:7px;font-size:11px;font-weight:900;text-transform:uppercase;background:#fff7dc;color:#8a6500;border-left:4px solid var(--yellow);}
         .mobile-subtitle.equipment{background:#f7f7f7;color:#111;border-left-color:#111;margin-top:12px;}
@@ -2213,6 +2250,25 @@ if ($usuario) {
                     $valorVisibleModulo($usuario['cotizador'] ?? '') ||
                     $valorVisibleModulo($usuario['clave_cotizador'] ?? '')
                 );
+
+                /* Sus compras: las carpetas de Gestión de compras enlazadas a su RUT,
+                   la más nueva primero. En el mapa va solo la carpeta; los documentos
+                   se ven al abrirla. */
+                $compras_usuario = [];
+                try {
+                    $stCompras = $pdo->prepare("SELECT c.id, c.nombre, c.creado_en,
+                                                       (SELECT COUNT(*) FROM compras_carpetas_archivos a WHERE a.carpeta_id = c.id) AS n_docs
+                                                  FROM compras_carpetas c
+                                                 WHERE c.id IN (SELECT p.carpeta_id FROM compras_carpetas_personas p WHERE p.rut = ?)
+                                                 ORDER BY c.creado_en DESC, c.nombre");
+                    $stCompras->execute([(string)($usuario['rut'] ?? '')]);
+                    $compras_usuario = $stCompras->fetchAll(PDO::FETCH_ASSOC);
+                } catch (Throwable $e) {
+                    /* Sin las tablas de carpetas todavía: no tiene compras. */
+                    $compras_usuario = [];
+                }
+                $compras_vacio = !$compras_usuario;
+
             ?>
             <div class="map-wrapper">
                 <div class="column">
@@ -2285,8 +2341,10 @@ if ($usuario) {
                     <div class="card card-mail <?= $correo_vacio ? 'compact-empty is-collapsed' : '' ?>" id="cardCorreoMapa">
                         <div class="card-header"><span class="card-title-text"><i class="fas fa-envelope"></i> Correo Electrónico</span> <?php if ($correo_vacio): ?><span class="mini-status-card">Sin asignar</span><button class="toggle-empty-card-btn" type="button" onclick="toggleCardVacioMapa('cardCorreoMapa', this)" title="Abrir/cerrar"><i class="fas fa-plus"></i></button><?php endif; ?> <button class="edit-card-btn" type="button" onclick="abrirModal('modalCorreo')"><i class="fas fa-pen"></i> Editar</button></div>
                         <div class="card-body">
-                            <div class="data-row"><span class="data-label">Dirección:</span><span class="data-val"><?= h(strtolower(dato($usuario['correo'] ?? '', 'Sin asignar'))) ?></span></div>
-                            <div class="data-row"><span class="data-label">Clave:</span><span class="data-val danger-text"><?= h(dato($usuario['pass_correo'] ?? '')) ?></span></div>
+                            <?php /* Cada dato con su botón "Copiar", para pegarlo directo al configurar el correo. */ ?>
+                            <?php $correoCopiar = strtolower(trim((string)($usuario['correo'] ?? ''))); $claveCopiar = trim((string)($usuario['pass_correo'] ?? '')); ?>
+                            <div class="data-row"><span class="data-label">Dirección:</span><span class="data-val"><?= h(strtolower(dato($usuario['correo'] ?? '', 'Sin asignar'))) ?><?php if ($correoCopiar !== ''): ?><button type="button" class="btn-copiar-dato" data-copiar="<?= h($correoCopiar) ?>" onclick="copiarDatoMapa(this)" title="Copiar la dirección" aria-label="Copiar la dirección"><i class="far fa-copy"></i></button><?php endif; ?></span></div>
+                            <div class="data-row"><span class="data-label">Clave:</span><span class="data-val danger-text"><?= h(dato($usuario['pass_correo'] ?? '')) ?><?php if ($claveCopiar !== ''): ?><button type="button" class="btn-copiar-dato" data-copiar="<?= h($claveCopiar) ?>" onclick="copiarDatoMapa(this)" title="Copiar la clave" aria-label="Copiar la clave"><i class="far fa-copy"></i></button><?php endif; ?></span></div>
                         </div>
                     </div>
 
@@ -2313,6 +2371,36 @@ if ($usuario) {
                         <div class="card-body">
                             <div class="data-row"><span class="data-label">Cotizador:</span><span class="data-val"><?= h(dato($usuario['cotizador'] ?? '')) ?></span></div>
                             <div class="data-row"><span class="data-label">Clave Cotizador:</span><span class="data-val danger-text"><?= h(dato($usuario['clave_cotizador'] ?? '')) ?></span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <?php /* Las compras van aparte, a la derecha: hay espacio y no son parte
+                         del recorrido usuario → equipo → accesos, por eso sin flecha.
+                         En pantallas angostas baja sola debajo de las otras. */ ?>
+                <div class="column column-compras">
+                    <?php /* Las compras que se le hicieron: las carpetas de Gestión de compras
+                             que tienen a esta persona en "Corresponde a". */ ?>
+                    <div class="card card-compras <?= $compras_vacio ? 'compact-empty is-collapsed' : '' ?>" id="cardComprasMapa">
+                        <div class="card-header"><span class="card-title-text"><i class="fas fa-bag-shopping"></i> Compras</span>
+                            <?php if ($compras_vacio): ?><span class="mini-status-card">Sin compras</span><button class="toggle-empty-card-btn" type="button" onclick="toggleCardVacioMapa('cardComprasMapa', this)" title="Abrir/cerrar"><i class="fas fa-plus"></i></button>
+                            <?php else: ?><span class="mini-status-card compras-cuenta"><?= count($compras_usuario) ?></span><?php endif; ?>
+                            <a class="edit-card-btn" href="gestion_compras.php" title="Ir a las carpetas de compras"><i class="fas fa-folder-open"></i> Carpetas</a>
+                        </div>
+                        <div class="card-body">
+                            <?php if ($compras_vacio): ?>
+                                <p class="compras-vacio">No tiene compras asignadas. Se asignan en <b>Gestión de compras → Carpetas</b>, eligiendo a la persona en «Corresponde a».</p>
+                            <?php endif; ?>
+                            <?php foreach ($compras_usuario as $cc): ?>
+                                <div class="compra-mapa">
+                                    <a class="compra-mapa-cab" href="gestion_compras.php?carpeta=<?= (int)$cc['id'] ?>" title="Abrir la carpeta">
+                                        <i class="fas fa-folder"></i>
+                                        <span class="compra-mapa-nombre"><b><?= h($cc['nombre']) ?></b>
+                                            <small><?= (int)$cc['n_docs'] ?> <?= (int)$cc['n_docs'] === 1 ? 'documento' : 'documentos' ?> · <?= h(fechaMapa(substr((string)$cc['creado_en'], 0, 10), '')) ?></small></span>
+                                        <i class="fas fa-chevron-right compra-mapa-ir"></i>
+                                    </a>
+                                </div>
+                            <?php endforeach; ?>
                         </div>
                     </div>
                 </div>
@@ -2399,11 +2487,14 @@ if ($usuario) {
                                             $asignadoSistemaOpt = trim((string)($aOpt['asignado_en_usuarios'] ?? ''));
                                             $estadoRealOpt = trim((string)($aOpt['estado_real'] ?? ''));
                                             $esActualOpt = (int)($aOpt['es_usuario_actual'] ?? 0) === 1;
-                                            $usableOpt = ($estadoRealOpt === 'LIBRE' || $esActualOpt);
+                                            $compartidoOpt = $estadoRealOpt === 'COMPARTIDO';
+                                            $usableOpt = ($estadoRealOpt === 'LIBRE' || $esActualOpt || $compartidoOpt);
                                             /* Igual que en la ficha de usuarios.php: si lo tiene alguien del
                                                sistema se dice quién; si no, solo "Ocupado". */
                                             if ($esActualOpt) {
                                                 $porQueOpt = 'es el de esta persona';
+                                            } elseif ($compartidoOpt) {
+                                                $porQueOpt = 'Compartido' . ($asignadoSistemaOpt !== '' ? ' · lo usan ' . $asignadoSistemaOpt : ($nombreExcelOpt !== '' ? ' · ' . $nombreExcelOpt : ''));
                                             } elseif ($asignadoSistemaOpt !== '') {
                                                 $porQueOpt = 'lo tiene ' . $asignadoSistemaOpt;
                                             } elseif (!$usableOpt) {
@@ -2414,7 +2505,7 @@ if ($usuario) {
                                             $metaOpt = ($sucursalOpt !== '' ? 'Sucursal: ' . $sucursalOpt : 'Sin sucursal') . ' · ' . $porQueOpt;
                                             $textoBuscarOpt = trim($anexoOpt . ' ' . $sucursalOpt . ' ' . $asignadoSistemaOpt . ' ' .
                                                               ($usableOpt ? 'disponible libre' : 'ocupado'));
-                                            $pillOpt = $esActualOpt ? 'Actual' : ($usableOpt ? 'Disponible' : 'Ocupado');
+                                            $pillOpt = $esActualOpt ? 'Actual' : ($compartidoOpt ? 'Compartido' : ($usableOpt ? 'Disponible' : 'Ocupado'));
                                             $claseP = $esActualOpt ? 'actual' : ($usableOpt ? 'libre' : 'ocupado');
                                             if ($esActualOpt) { $cuentaActualMapa = true; }
                                             elseif ($usableOpt) { $librescMapa = ($librescMapa ?? 0) + 1; }
@@ -2973,6 +3064,31 @@ function toggleCardVacioMapa(cardId, btn){
         icon.classList.toggle('fa-plus', collapsed);
         icon.classList.toggle('fa-minus', !collapsed);
     }
+}
+/* Copiar un dato sin ventanas: el botón dice "Copiado" un momento y vuelve solo.
+   En http (sin certificado) el portapapeles moderno no está, así que se usa el
+   método antiguo con un campo escondido. */
+function copiarDatoMapa(btn){
+    const texto = String(btn.dataset.copiar || '');
+    if(!texto) return;
+    const listo = function(ok){
+        const antes = btn.innerHTML;
+        btn.innerHTML = ok ? '<i class="fas fa-check"></i>' : '<i class="fas fa-xmark"></i>';
+        btn.title = ok ? 'Copiado' : 'No se pudo copiar';
+        btn.classList.toggle('copiado', ok);
+        setTimeout(function(){ btn.innerHTML = antes; btn.classList.remove('copiado'); }, 1500);
+    };
+    if(navigator.clipboard && window.isSecureContext){
+        navigator.clipboard.writeText(texto).then(function(){ listo(true); }, function(){ listo(false); });
+        return;
+    }
+    const temp = document.createElement('textarea');
+    temp.value = texto; temp.setAttribute('readonly', ''); temp.style.position = 'fixed'; temp.style.left = '-9999px';
+    document.body.appendChild(temp); temp.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch(e) { ok = false; }
+    document.body.removeChild(temp);
+    listo(ok);
 }
 function copiarTexto(texto){texto=String(texto||'').trim(); if(!texto) return; if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(texto).then(()=>alert('Copiado'));return;} const temp=document.createElement('textarea'); temp.value=texto; temp.setAttribute('readonly',''); temp.style.position='fixed'; temp.style.left='-9999px'; document.body.appendChild(temp); temp.select(); try{document.execCommand('copy');alert('Copiado');}catch(e){alert('Copia manualmente: '+texto);} document.body.removeChild(temp);}
 function abrirModal(id){

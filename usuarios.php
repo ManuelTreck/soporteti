@@ -228,17 +228,31 @@ $campos_usuario = [
 
 
 /* =========================================================
-   EXPORTAR EXCEL: USUARIOS ACTIVOS / NO BLOQUEADOS
+   EXPORTAR EXCEL: USUARIOS ACTIVOS O BLOQUEADOS
    Descarga todos los usuarios que se muestran en la página.
    No toma en cuenta fecha de desvinculación; solo bloqueado.
+
+   Es una sola exportación para las dos vistas: lo único que cambia es a
+   quién trae, el nombre del archivo y el título de adentro. Las columnas
+   son las mismas, así que las dos planillas se pueden comparar entre sí.
    ========================================================= */
-if (isset($_GET['exportar_activos_excel'])) {
-    $filename = 'usuarios_activos_' . date('Y-m-d_H-i') . '.xls';
+if (isset($_GET['exportar_activos_excel']) || isset($_GET['exportar_bloqueados_excel'])) {
+    $soloBloqueados = isset($_GET['exportar_bloqueados_excel']);
+    $filename = ($soloBloqueados ? 'usuarios_bloqueados_' : 'usuarios_activos_') . date('Y-m-d_H-i') . '.xls';
 
     header('Content-Type: application/vnd.ms-excel; charset=UTF-8');
     header('Content-Disposition: attachment; filename="' . $filename . '"');
     header('Pragma: no-cache');
     header('Expires: 0');
+
+    /* La misma condición que usan los contadores de arriba de la pantalla,
+       para que el Excel traiga exactamente las personas que se ven en la
+       lista y los dos números calcen. */
+    $condicionExport = $soloBloqueados
+        ? "LOWER(TRIM(bloqueado)) IN ('si', 'sí', '1', 'bloqueado')"
+        : "(bloqueado IS NULL
+                OR TRIM(bloqueado) = ''
+                OR LOWER(TRIM(bloqueado)) IN ('no', '0', 'activo'))";
 
     $stmtExport = $pdo->query("
         SELECT *
@@ -246,11 +260,7 @@ if (isset($_GET['exportar_activos_excel'])) {
         WHERE
             nombre IS NOT NULL
             AND TRIM(nombre) <> ''
-            AND (
-                bloqueado IS NULL
-                OR TRIM(bloqueado) = ''
-                OR LOWER(TRIM(bloqueado)) IN ('no', '0', 'activo')
-            )
+            AND " . $condicionExport . "
         ORDER BY nombre ASC
     ");
     $rowsExport = $stmtExport->fetchAll(PDO::FETCH_ASSOC);
@@ -960,7 +970,7 @@ body.modo-activos #usuariosTable .small-btn.edit {
 }
 
 </style></head><body class="modo-<?= h($modo_listado) ?>">';
-    echo '<div class="title">Usuarios activos / no bloqueados</div>';
+    echo '<div class="title">' . ($soloBloqueados ? 'Usuarios bloqueados' : 'Usuarios activos / no bloqueados') . '</div>';
     echo '<div class="meta">Exportado: ' . h(date('d-m-Y H:i')) . ' · Total: ' . count($rowsExport) . '</div>';
     echo '<table><thead><tr>';
 
@@ -1254,6 +1264,31 @@ if (isset($_GET['action']) && $_GET['action'] === 'ficha_usuario') {
         }
     } catch (Throwable $e) {
         $ficha['equipos'] = [];
+    }
+
+    /*
+       Sus compras: las carpetas de Gestión de compras que están enlazadas a su
+       RUT, con los documentos de cada una.
+    */
+    $ficha['compras'] = [];
+    try {
+        $stC = $pdo->prepare("SELECT DISTINCT c.id, c.nombre, c.creado_en FROM compras_carpetas c
+                                JOIN compras_carpetas_personas p ON p.carpeta_id = c.id
+                               WHERE p.rut = ? ORDER BY c.creado_en DESC, c.nombre");
+        $stC->execute([$rutFicha]);
+        $stA = $pdo->prepare("SELECT id, nombre, bytes FROM compras_carpetas_archivos WHERE carpeta_id = ? ORDER BY nombre");
+        foreach ($stC->fetchAll(PDO::FETCH_ASSOC) as $c) {
+            $stA->execute([(int)$c['id']]);
+            $ficha['compras'][] = [
+                'id' => (int)$c['id'],
+                'nombre' => (string)$c['nombre'],
+                'fecha' => (string)$c['creado_en'],
+                'archivos' => $stA->fetchAll(PDO::FETCH_ASSOC),
+            ];
+        }
+    } catch (Throwable $e) {
+        /* Sin las tablas de carpetas, la persona no tiene compras: la ficha sigue. */
+        $ficha['compras'] = [];
     }
 
     echo json_encode(['ok' => true, 'usuario' => $ficha], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -1915,13 +1950,20 @@ try {
 */
 $anexos_maestro_lista = [];
 try {
+    /* Una fila por anexo con todos los que lo tienen juntos: un compartido (una
+       recepción) lo tienen varios, y con un JOIN salía repetido una vez por cada
+       uno. "compartido" dice que se le puede dar a una persona más. */
+    asegurarColumnasAnexos($pdo);
     $stmtAnexos = $pdo->query("
         SELECT a.anexo, a.sucursal, a.nombre_excel, a.mac,
                TRIM(COALESCE(a.estado_excel, '')) AS estado_excel,
-               TRIM(COALESCE(u.nombre, '')) AS asignado
+               COALESCE(a.compartido, 0) AS compartido,
+               TRIM(COALESCE((
+                   SELECT GROUP_CONCAT(TRIM(u.nombre) ORDER BY u.nombre SEPARATOR ', ')
+                   FROM usuarios u
+                   WHERE TRIM(u.anexo) COLLATE utf8mb4_general_ci = TRIM(a.anexo) COLLATE utf8mb4_general_ci
+               ), '')) AS asignado
         FROM anexos_maestro a
-        LEFT JOIN usuarios u
-            ON TRIM(u.anexo) COLLATE utf8mb4_general_ci = TRIM(a.anexo) COLLATE utf8mb4_general_ci
         WHERE TRIM(COALESCE(a.anexo, '')) <> ''
         ORDER BY CAST(a.anexo AS UNSIGNED) ASC, a.anexo ASC
     ");
@@ -3996,6 +4038,25 @@ body {
     border-radius: 12px;
 }
 .ficha-vacio i { display: block; font-size: 22px; color: #c3cbd5; margin-bottom: 9px; }
+/* Las compras de la persona: una tarjeta por carpeta. */
+.ficha-compra { border: 1px solid #e5e7eb; border-radius: 8px; margin: 0 0 10px; overflow: hidden; }
+.ficha-compra-cab { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: #fafbfc; }
+.ficha-compra-cab > i { font-size: 24px; color: #ffc107; }
+.ficha-compra-nombre { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.ficha-compra-nombre b { font-size: 12.5px; color: #111; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ficha-compra-nombre small { font-size: 10.5px; font-weight: 700; color: #5b6675; }
+.ficha-compra-abrir { flex: 0 0 auto; font-size: 10px; font-weight: 900; text-transform: uppercase; color: #111; text-decoration: none;
+    border: 1px solid #d7dee6; border-radius: 6px; padding: 5px 9px; background: #fff; }
+.ficha-compra-abrir:hover { border-color: #ffc107; background: #fffdf3; }
+.ficha-compra-docs { list-style: none; margin: 0; padding: 4px 12px 8px; }
+.ficha-compra-docs li { padding: 3px 0; border-bottom: 1px solid #f1f3f6; font-size: 12px; }
+.ficha-compra-docs li:last-child { border-bottom: 0; }
+.ficha-compra-docs a { color: #111; font-weight: 700; text-decoration: none; display: inline-flex; gap: 8px; align-items: center; }
+.ficha-compra-docs a:hover { color: #1d4ed8; text-decoration: underline; }
+.ficha-compra-docs i { width: 15px; text-align: center; color: #5b6675; }
+.ficha-compra-docs i.ico-pdf { color: #b42318; }
+.ficha-compra-docs i.ico-xls { color: #147a35; }
+.ficha-compra-docs i.ico-doc { color: #1d4ed8; }
 
 /* Las tarjetas de los equipos que tiene la persona. */
 .ficha-equipo {
@@ -4338,6 +4399,8 @@ body {
 .left-column { display: none !important; }
 
 /* El botón para crear una persona nueva, arriba del listado. */
+.btn-microsoft-usuarios{height:34px;border:1px solid #f0d68a;border-radius:8px;background:#fffdf3;color:#7a5a00;font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.3px;padding:0 13px;display:inline-flex;align-items:center;gap:7px;text-decoration:none;white-space:nowrap}
+.btn-microsoft-usuarios:hover{background:#ffc107;color:#111;border-color:#ffc107}
 .btn-nuevo-usuario {
     flex: 0 0 auto;
     height: 36px;
@@ -4525,21 +4588,24 @@ body {
     box-shadow: inset 0 0 0 1px #ffc107;
 }
 
-/* En pantallas más chicas el maestro se angosta en vez de irse abajo: el
-   listado necesita su propio scroll y la página está armada para ocupar
-   exactamente el alto de la pantalla. */
+/*
+   En pantallas chicas el listado igual ocupa todo el ancho: la página quedó
+   en una sola columna cuando se escondió el maestro de la izquierda.
+
+   Acá antes se volvía a partir en dos y se le reservaban 340px a esa columna
+   que ya no existe, así que el listado se apretaba contra el borde y al lado
+   quedaba media pantalla en blanco. En un notebook de 14" saltaba apenas se
+   agrandaba la letra: a 1280 de ancho la tabla tenía 340px para 880 que
+   necesita. Esas dos líneas se sacaron; la página se queda con la regla de
+   una sola columna que está más arriba.
+
+   Lo que sí hace falta acá es que la tabla no se comprima hasta quedar
+   ilegible: mantiene su ancho mínimo y se corre de lado dentro de su caja,
+   sin mover la página entera.
+*/
 @media (max-width: 1500px) {
-    .page { grid-template-columns: 340px minmax(0, 1fr) !important; }
-    /* Antes de dejar los nombres en 70 px, la grilla mantiene un ancho mínimo
-       legible y se corre de lado. */
     #usuariosTable { min-width: 880px !important; }
     .table-scroll { overflow-x: auto !important; }
-}
-@media (max-width: 1220px) {
-    .page { grid-template-columns: 300px minmax(0, 1fr) !important; }
-    /* A 300px dos columnas de campos quedan ilegibles: uno por fila. */
-    #maestroUsuario #formUsuario { grid-template-columns: minmax(0, 1fr) !important; }
-    #maestroUsuario .crud-actions { grid-template-columns: minmax(0, 1fr) !important; }
 }
 
 </style>
@@ -4749,9 +4815,16 @@ body {
                             <div class="grupo-vista">
                                 <span class="grupo-rotulo">Excel</span>
                                 <a href="usuarios.php?exportar_activos_excel=1" class="pastilla-excel">Activos</a>
+                                <a href="usuarios.php?exportar_bloqueados_excel=1" class="pastilla-excel">Bloqueados</a>
                                 <a href="usuarios.php?exportar_activos_sin_pc_excel=1" class="pastilla-excel">Sin PC</a>
                             </div>
 
+                            <?php if ($puedeEditarUsuarios): ?>
+                                <?php /* Dejar cargo, área, sucursal y bajas igual que en Microsoft 365. */ ?>
+                                <a href="usuarios_microsoft.php" class="btn-microsoft-usuarios" title="Subir la exportación de usuarios de Microsoft para dejar cargo, área, sucursal y bajas al día">
+                                    <i class="fab fa-microsoft"></i> Actualizar desde Microsoft
+                                </a>
+                            <?php endif; ?>
                             <?php if ($puedeEditarUsuarios): ?>
                                 <?php /* Crear una persona nueva: abre la ficha en blanco. Antes esto
                                          era el "+ Nuevo" del maestro de la izquierda, que ya no se
@@ -4789,7 +4862,8 @@ body {
                                     <th class="col-num">#</th>
                                     <th style="width: 21%;">Nombre</th>
                                     <th style="width: 14%;">Cargo</th>
-                                    <th class="col-rut">RUT</th>
+                                    <?php /* Sin columna RUT: muchos son provisorios (99xxxxxxx). Se ve en la
+                                             ficha y se sigue pudiendo buscar por él. */ ?>
                                     <th class="th-filter" style="width: 13%;">
                                         Área
                                         <select id="filterArea" class="column-filter" onchange="filterUsers()" onclick="event.stopPropagation()">
@@ -4856,14 +4930,6 @@ body {
 
                                     <td title="<?= h($cargo) ?>"><?= $cargo !== '' ? h($cargo) : '<span class="vacio">—</span>' ?></td>
 
-                                    <td class="col-rut">
-                                        <?php if ($rut_completo !== ''): ?>
-                                            <span class="rut-txt"><?= h($rut_completo) ?></span>
-                                            <i class="fas fa-copy copy-icon" onclick="copiarTexto(event, '<?= h($rut_completo) ?>', this)" title="Copiar RUT"></i>
-                                        <?php else: ?>
-                                            <span class="vacio">—</span>
-                                        <?php endif; ?>
-                                    </td>
 
                                     <td title="<?= h($area) ?>"><?= $area !== '' ? h($area) : '<span class="vacio">—</span>' ?></td>
 
@@ -4987,6 +5053,7 @@ body {
         <button type="button" class="ficha-pestana" data-tab="impresora" onclick="abrirPestanaFicha('impresora')">Impresora <span class="ficha-punto"></span></button>
         <button type="button" class="ficha-pestana" data-tab="anexo" onclick="abrirPestanaFicha('anexo')">Anexo <span class="ficha-punto"></span></button>
         <button type="button" class="ficha-pestana" data-tab="remoto" onclick="abrirPestanaFicha('remoto')">Remoto <span class="ficha-punto"></span></button>
+        <button type="button" class="ficha-pestana" data-tab="compras" onclick="abrirPestanaFicha('compras')">Compras <span class="ficha-punto"></span></button>
     </div>
 
     <?php /* Todo lo de la ficha se edita acá mismo. Es un formulario aparte del
@@ -5007,6 +5074,8 @@ body {
             <div class="ficha-panel" data-panel="impresora" id="fichaPanelImpresora"></div>
             <div class="ficha-panel" data-panel="anexo" id="fichaPanelAnexo"></div>
             <div class="ficha-panel" data-panel="remoto" id="fichaPanelRemoto"></div>
+            <?php /* Solo para mirar: no lleva campos, así que no viaja al guardar. */ ?>
+            <div class="ficha-panel" data-panel="compras" id="fichaPanelCompras"></div>
         </div>
 
         <?php /* Botones chicos al pie, como el panel de administración de Microsoft:
@@ -5560,6 +5629,42 @@ body {
        editable. Los apartados son los mismos del mapa relacional: quién es, su
        computador, su impresión, su anexo y sus accesos.
     */
+    /* Las compras de la persona: una tarjeta por carpeta con sus documentos.
+       Cada documento se abre directo; "Abrir carpeta" lleva a Gestión de
+       compras con esa carpeta abierta. */
+    function comprasDeLaFicha(compras) {
+        if (!compras.length) {
+            return vacioFicha('No tiene compras asignadas. Se asignan en Gestión de compras, pestaña Carpetas, eligiendo a la persona en "Corresponde a".');
+        }
+        const icono = n => {
+            const ext = String(n).split('.').pop().toLowerCase();
+            if (ext === 'pdf') return 'fa-file-pdf ico-pdf';
+            if (['xlsx', 'xlsm', 'xls', 'csv'].includes(ext)) return 'fa-file-excel ico-xls';
+            if (['docx', 'doc'].includes(ext)) return 'fa-file-word ico-doc';
+            if (['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) return 'fa-file-image';
+            return 'fa-file-lines';
+        };
+        const fecha = f => { const m = String(f || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
+        return '<div class="ficha-grupo"><h3 class="ficha-grupo-titulo">' +
+            (compras.length === 1 ? '1 compra' : compras.length + ' compras') + '</h3>' +
+            compras.map(c =>
+                '<div class="ficha-compra">' +
+                    '<div class="ficha-compra-cab">' +
+                        '<i class="fas fa-folder"></i>' +
+                        '<div class="ficha-compra-nombre"><b>' + escaparHtml(c.nombre) + '</b>' +
+                            '<small>' + c.archivos.length + (c.archivos.length === 1 ? ' documento' : ' documentos') +
+                            (fecha(c.fecha) ? ' · subida el ' + fecha(c.fecha) : '') + '</small></div>' +
+                        '<a class="ficha-compra-abrir" href="gestion_compras.php?carpeta=' + Number(c.id) + '" target="_blank" rel="noopener">Abrir carpeta</a>' +
+                    '</div>' +
+                    (c.archivos.length
+                        ? '<ul class="ficha-compra-docs">' + c.archivos.map(a =>
+                            '<li><a href="descargar_gestion_compra.php?archivo=' + Number(a.id) + '" target="_blank" rel="noopener">' +
+                            '<i class="fas ' + icono(a.nombre) + '"></i> ' + escaparHtml(a.nombre) + '</a></li>').join('') + '</ul>'
+                        : '') +
+                '</div>'
+            ).join('') + '</div>';
+    }
+
     function pintarFichaUsuario(u) {
         const rutCompleto = valorFicha(u.rut) + (valorFicha(u.dv) ? '-' + u.dv : '');
 
@@ -5736,13 +5841,19 @@ body {
                 campoFicha('Clave del cotizador', 'clave_cotizador', u.clave_cotizador, {mono: true})
             );
 
+        /* --- Compras ---
+           Las carpetas de Gestión de compras enlazadas a esta persona. Solo se
+           miran: se asignan desde Gestión de compras → Carpetas. */
+        document.getElementById('fichaPanelCompras').innerHTML = comprasDeLaFicha(u.compras || []);
+
         /* Los desplegables quedan con el valor de la persona. */
         ajustarSelectsFicha(u);
 
         /* El punto amarillo: se prende donde la persona tiene algo. */
         const tieneTel = [u.anexo, u.numero_fijo, u.celular, u.modelo_celular, u.mac_celular].some(x => valorFicha(x));
         const tieneRem = [u.usuario_remoto, u.servidor, u.ip_remoto, u.clave_remoto, u.usuario_sap, u.licencia_sap, u.cotizador].some(x => valorFicha(x));
-        const conDatos = { pc: equipos.length > 0 || !!valorFicha(u.mac_asig), impresora: imp !== '', anexo: tieneTel, remoto: tieneRem };
+        const conDatos = { pc: equipos.length > 0 || !!valorFicha(u.mac_asig), impresora: imp !== '', anexo: tieneTel, remoto: tieneRem,
+                           compras: (u.compras || []).length > 0 };
         document.querySelectorAll('#fichaPestanas .ficha-pestana').forEach(b => {
             b.classList.toggle('con-datos', !!conDatos[b.dataset.tab]);
         });
@@ -6070,8 +6181,11 @@ body {
                              (numeroActual !== '' && soloNumerosFicha(anexo) === numeroActual);
 
             const ocupado = quien !== '' || enExcel !== '' || estadoExcel === 'OCUPADO';
+            /* Un compartido (recepción, puesto) se le puede dar a una persona más:
+               no se le quita a nadie. */
+            const compartido = Number(a.compartido) === 1;
             /* El de la propia persona siempre se puede apretar: es el suyo. */
-            const usable = !ocupado || esActual;
+            const usable = !ocupado || esActual || compartido;
             if (esActual) { /* no se cuenta ni como libre ni como ocupado */ }
             else if (ocupado) cuentaOcupados++;
             else cuentaLibres++;
@@ -6079,13 +6193,14 @@ body {
             /* Si lo tiene alguien del sistema se dice quién; si no, solo "Ocupado". */
             let porQue;
             if (esActual) porQue = 'es el de esta persona';
+            else if (compartido) porQue = 'Compartido' + (quien !== '' ? ' · lo usan ' + quien : (enExcel ? ' · ' + enExcel : ''));
             else if (quien !== '') porQue = 'lo tiene ' + quien;
             else if (ocupado) porQue = 'Ocupado';
             else porQue = 'Disponible';
 
             const sucursal = valorFicha(a.sucursal);
             const meta = (sucursal ? 'Sucursal: ' + sucursal : 'Sin sucursal') + ' · ' + porQue;
-            const etiqueta = esActual ? 'Actual' : (usable ? 'Disponible' : 'Ocupado');
+            const etiqueta = esActual ? 'Actual' : (compartido ? 'Compartido' : (usable ? 'Disponible' : 'Ocupado'));
             const buscar = (anexo + ' ' + sucursal + ' ' + quien + ' ' + enExcel + ' ' +
                             (usable ? 'disponible libre' : 'ocupado')).toLowerCase();
 
@@ -6606,8 +6721,8 @@ body {
         let nombre = '', sub = '';
         if (fila) {
             nombre = fila.cells[1].textContent.trim();
-            const area = fila.cells[4].textContent.trim();
-            const sucursal = fila.cells[5].textContent.trim();
+            const area = fila.cells[3].textContent.trim();
+            const sucursal = fila.cells[4].textContent.trim();
             sub = [area, sucursal].filter(t => t && t !== '—').join(' · ');
         }
 

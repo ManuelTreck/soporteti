@@ -46,6 +46,12 @@ $seccionesInv = [
         'archivo' => 'remotos.php',
         'ayuda'   => 'Los accesos al Terminal Server: usuario, servidor y licencia SAP.',
     ],
+    'anexos' => [
+        'titulo'  => 'Anexos',
+        'icono'   => 'fa-phone',
+        'archivo' => 'anexos.php',
+        'ayuda'   => 'Los anexos telefonicos: el catalogo completo, en que sucursal esta cada uno y quien lo tiene.',
+    ],
     'chips' => [
         'titulo'  => 'Chips',
         'icono'   => 'fa-sim-card',

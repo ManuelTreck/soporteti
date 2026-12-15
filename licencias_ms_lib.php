@@ -300,7 +300,17 @@ function leerCsvLicenciasMs(string $ruta): array {
     fwrite($fh, $texto);
     rewind($fh);
 
-    $cabecera = fgetcsv($fh, 0, $sep);
+    /* El encabezado no siempre esta en la primera linea: la planilla que manda
+       recursos humanos empieza con una fila vacia de puros separadores. Se
+       salta lo que venga en blanco hasta encontrar algo escrito, porque una
+       fila sin ningun titulo no sirve de encabezado para nada. */
+    $cabecera = false;
+    while (($posible = fgetcsv($fh, 0, $sep)) !== false) {
+        if (!$posible) continue;
+        foreach ($posible as $celda) {
+            if (trim((string)$celda) !== '') { $cabecera = $posible; break 2; }
+        }
+    }
     if (!$cabecera) { fclose($fh); $salida['error'] = 'No se pudieron leer los encabezados.'; return $salida; }
 
     $usadas = [];
@@ -568,6 +578,28 @@ function proveedorDeFacturaLicenciasMs(string $texto): string {
     return '';
 }
 
+/* Los proveedores que el sistema ya conoce, para poder elegirlos en la ventana
+   de la factura. Salen de la tabla de perfiles y de lo que ya se ha facturado:
+   asi no hay que escribir el nombre a mano y no aparecen dos "Claro" distintos
+   por una mayuscula. */
+function proveedoresConocidosLicenciasMs(PDO $pdo): array {
+    $nombres = [];
+    foreach (['SELECT DISTINCT proveedor FROM licencias_ms_proveedores',
+              'SELECT DISTINCT proveedor FROM licencias_ms_facturas',
+              'SELECT DISTINCT proveedor FROM licencias_ms_suscripciones'] as $sql) {
+        try {
+            foreach ($pdo->query($sql) as $fila) {
+                $n = trim((string)$fila['proveedor']);
+                if ($n !== '') $nombres[$n] = true;
+            }
+        } catch (Throwable $e) {
+            /* La tabla puede no existir todavia: no es motivo para caerse. */
+        }
+    }
+    $lista = array_keys($nombres);
+    sort($lista, SORT_NATURAL | SORT_FLAG_CASE);
+    return $lista;
+}
 function leerFacturaPdfLicenciasMs(string $ruta): array {
     $salida = ['ok' => false, 'error' => '', 'encabezados' => [], 'filas' => []];
 
@@ -832,6 +864,56 @@ function guardarCentrosLicenciasMs(PDO $pdo, array $filas, string $origen = 'pla
         'sin_centro' => $sinCentro,
         'total_guardados' => $nuevos + count($cambiados) + $iguales,
     ];
+}
+
+/*
+   EL CENTRO DE COSTO PUESTO A MANO
+
+   Va a la misma tabla que la planilla, pero con origen "a_mano" para poder
+   distinguirlo. Eso importa: si despues llega una planilla de RRHH con otro
+   centro para el mismo correo, la planilla manda —RRHH es quien define los
+   centros—. Lo de a mano tapa el hueco mientras tanto.
+
+   Dejar el centro en blanco aca SI borra el que habia, al reves que la
+   planilla: en una planilla la celda vacia suele ser un descuido, aca es
+   alguien borrandolo a proposito.
+*/
+function guardarCentrosAManoLicenciasMs(PDO $pdo, array $filas): array {
+    asegurarTablasLicenciasMs($pdo);
+    $antes = centroDeCorreoLicenciasMs($pdo);
+
+    $puestos = 0;
+    $borrados = 0;
+    $iguales = 0;
+
+    $st = $pdo->prepare("
+        INSERT INTO licencias_ms_centros (upn, centro_costo, nombre_planilla, origen)
+        VALUES (?, ?, ?, 'a_mano')
+        ON DUPLICATE KEY UPDATE
+            centro_costo = VALUES(centro_costo),
+            nombre_planilla = VALUES(nombre_planilla),
+            origen = 'a_mano',
+            actualizado_en = CURRENT_TIMESTAMP
+    ");
+    $stBorrar = $pdo->prepare("DELETE FROM licencias_ms_centros WHERE upn = ?");
+
+    foreach ($filas as $fila) {
+        $correo = mb_strtolower(trim((string)($fila['correo'] ?? '')), 'UTF-8');
+        if ($correo === '' || strpos($correo, '@') === false) continue;
+        $cc     = trim((string)($fila['centro_costo'] ?? ''));
+        $nombre = trim((string)($fila['nombre'] ?? ''));
+        $tenia  = $antes[$correo] ?? '';
+
+        if ($cc === '') {
+            if ($tenia !== '') { $stBorrar->execute([$correo]); $borrados++; }
+            continue;
+        }
+        if ($tenia !== '' && normalizarNombreLic($tenia) === normalizarNombreLic($cc)) { $iguales++; continue; }
+        $st->execute([$correo, $cc, $nombre !== '' ? $nombre : null]);
+        $puestos++;
+    }
+
+    return ['puestos' => $puestos, 'borrados' => $borrados, 'iguales' => $iguales];
 }
 
 /* Los centros de costo que ya se conocen, para ofrecerlos en pantalla. */
@@ -1135,8 +1217,162 @@ function resolverLicenciasMs(PDO $pdo, array $filasCsv, array $columnas): array 
    "Licencias asignadas" viene repetida en todas las filas del mismo producto
    (es el total del tenant); lo que distingue a cada suscripción es
    "Cantidad comprada". */
-function resolverProductosLicenciasMs(PDO $pdo, array $filasCsv): array {
+/* ---------- La planilla de centros de costo ----------
+   La que manda recursos humanos. Sus encabezados cambian de un mes a otro
+   ("CC", "Centro de costo", "Correo", "Usuario"), asi que se buscan por
+   aproximacion y el correo tambien por su forma: la columna donde los valores
+   tienen arroba. */
+function filasCentrosLicenciasMs(array $lectura): array {
+    $claves = array_column($lectura['encabezados'] ?? [], 'clave');
+    $buscar = function (array $agujas) use ($claves) {
+        foreach ($agujas as $a) foreach ($claves as $c) if ($c === $a) return $c;
+        foreach ($agujas as $a) foreach ($claves as $c) if (strpos($c, $a) !== false) return $c;
+        return '';
+    };
+    $colCorreo = $buscar(['correo', 'mail', 'upn', 'userprincipalname']);
+    $colCentro = $buscar(['cc', 'centrodecosto', 'centro']);
+    $colNombre = $buscar(['usuario', 'nombre', 'displayname']);
+
+    /* Si el encabezado no dijo cual es el correo, se busca la columna cuyos
+       valores tengan arroba. */
+    if ($colCorreo === '') {
+        foreach ($claves as $c) {
+            $conArroba = 0;
+            foreach ($lectura['filas'] as $fila) {
+                if (strpos((string)($fila[$c] ?? ''), '@') !== false) $conArroba++;
+            }
+            if ($conArroba > 0 && $conArroba >= count($lectura['filas']) / 2) { $colCorreo = $c; break; }
+        }
+    }
+    if ($colCorreo === '' || $colCentro === '') return [];
+
+    $filas = [];
+    foreach ($lectura['filas'] as $fila) {
+        $correo = trim((string)($fila[$colCorreo] ?? ''));
+        $centro = trim((string)($fila[$colCentro] ?? ''));
+        if ($correo === '' || strpos($correo, '@') === false || $centro === '') continue;
+        $filas[] = [
+            'correo' => $correo,
+            'centro_costo' => $centro,
+            'nombre' => $colNombre !== '' ? trim((string)($fila[$colNombre] ?? '')) : '',
+        ];
+    }
+    return $filas;
+}
+
+/* ---------- Que es este archivo ----------
+   Devuelve una de estas palabras:
+
+     usuarios  el export de usuarios del tenant (quien tiene cada licencia)
+     productos el export de productos (cuantas compro cada proveedor)
+     factura   el documento del proveedor, sea el PDF o el Excel del detalle
+     centros   la planilla de recursos humanos con el centro de costo
+     export    una planilla que genero este mismo sistema: no se vuelve a subir
+     ''        no se reconoce
+
+   Se mira lo que trae dentro y no el nombre, porque los nombres cambian todos
+   los meses. El orden importa: se prueba primero lo que tiene una marca unica.
+*/
+function queArchivoEsLicenciasMs(array $lectura, string $extension = ''): string {
+    if (strtolower($extension) === 'pdf') return 'factura';
+
+    $claves = [];
+    $titulos = [];
+    foreach (($lectura['encabezados'] ?? []) as $e) {
+        $claves[] = (string)$e['clave'];
+        $titulos[] = (string)$e['titulo'];
+    }
+    $tiene = function (string $aguja) use ($claves) {
+        foreach ($claves as $c) if (strpos($c, $aguja) !== false) return true;
+        return false;
+    };
+
+    /* Lo que genera este sistema arranca con su propio titulo en la celda A1. */
+    if (preg_match('/^licencias\s+microsoft\s+\d{4}-\d{2}/i', trim((string)($titulos[0] ?? '')))) {
+        return 'export';
+    }
+
+    /* El export de usuarios es el unico que trae el UPN. */
+    if ($tiene('userprincipalname') || ($tiene('displayname') && $tiene('licenses'))) return 'usuarios';
+
+    /* El de productos: por el encabezado, o por la forma cuando llega sin el
+       (18 columnas y "Organizativo" en la segunda). */
+    if ($tiene('nombredelproducto') || $tiene('cantidadcomprada')) return 'productos';
+    if (count($titulos) === 18 && normalizarHeaderLic((string)($titulos[1] ?? '')) === 'organizativo') return 'productos';
+
+    /* El detalle de la factura del proveedor: una columna de monto en pesos
+       —el encabezado trae el signo $— junto a una de producto o familia. */
+    $hayMonto = false;
+    foreach ($titulos as $tit) if (strpos($tit, '$') !== false) { $hayMonto = true; break; }
+    if ($hayMonto && ($tiene('producto') || $tiene('familia') || $tiene('descripcion'))) return 'factura';
+
+    /* La planilla de recursos humanos: correo y centro de costo. */
+    if (($tiene('correo') || $tiene('usuario')) && ($tiene('cc') || $tiene('centrodecosto') || $tiene('centro'))) {
+        return 'centros';
+    }
+
+    return '';
+}
+
+/* ---------- El export de productos que llega sin encabezados ----------
+   Bajado del portal de Microsoft trae su fila de titulos, pero si alguien lo
+   abre y lo vuelve a guardar puede perderla: el de agosto empezaba directo en
+   "Power BI Pro;Organizativo;15;...". Ahi el lector toma esa suscripcion como
+   encabezado, se pierde una y las demas quedan con columnas sin nombre.
+
+   Se reconoce por la forma, no por el nombre del archivo: 18 columnas y la
+   segunda dice "Organizativo", que es el tipo de cuenta y viene igual en
+   todas las filas. Las columnas del export estan siempre en el mismo orden,
+   asi que se nombran por posicion y la fila que se habia tomado de encabezado
+   vuelve a ser un dato. */
+function enderezarProductosLicenciasMs(array $filas, array $encabezados): array {
+    $claves = array_column($encabezados, 'clave');
+    $titulos = array_column($encabezados, 'titulo');
+
+    /* Si el encabezado tiene la columna del producto, el archivo esta bien. */
+    foreach ($claves as $c) {
+        if (strpos($c, 'nombredelproducto') === 0) return $filas;
+    }
+    if (count($titulos) !== 18) return $filas;
+    if (normalizarHeaderLic((string)($titulos[1] ?? '')) !== 'organizativo') return $filas;
+
+    $porPosicion = [
+        0  => 'nombredelproductoincluyenombrespersonalizados',
+        1  => 'tipodecuenta',
+        2  => 'licenciasasignadas',
+        3  => 'licenciasdisponibles',
+        6  => 'perfildefacturacion',
+        14 => 'cantidadcomprada',
+    ];
+    $renombrar = function (array $valoresEnOrden) use ($porPosicion) {
+        $fila = [];
+        foreach ($porPosicion as $i => $nombre) $fila[$nombre] = trim((string)($valoresEnOrden[$i] ?? ''));
+        return $fila;
+    };
+
+    /* Solo las filas de datos: todas dicen "Organizativo" en la segunda
+       columna. Asi se recupera la que se habia tomado de encabezado y, si el
+       archivo trae la fila de titulos suelta mas abajo —el de agosto la tenia
+       al final—, esa se deja fuera en vez de colarse como una suscripcion
+       vacia. */
+    $esDato = function (array $enOrden) {
+        return normalizarHeaderLic((string)($enOrden[1] ?? '')) === 'organizativo';
+    };
+
+    $salida = [];
+    if ($esDato($titulos)) $salida[] = $renombrar($titulos);
+    foreach ($filas as $fila) {
+        $enOrden = [];
+        foreach ($claves as $i => $clave) $enOrden[$i] = $fila[$clave] ?? '';
+        if (!$esDato($enOrden)) continue;
+        $salida[] = $renombrar($enOrden);
+    }
+    return $salida;
+}
+
+function resolverProductosLicenciasMs(PDO $pdo, array $filasCsv, array $encabezados = []): array {
     $catalogo = catalogoLicenciasMs($pdo);
+    if ($encabezados) $filasCsv = enderezarProductosLicenciasMs($filasCsv, $encabezados);
 
     $claveProducto = 'nombredelproductoincluyenombrespersonalizados';
     $suscripciones = [];
@@ -1155,7 +1391,11 @@ function resolverProductosLicenciasMs(PDO $pdo, array $filasCsv): array {
 
         $perfil = trim((string)($fila['perfildefacturacion'] ?? ''));
         $compradas = (int)montoLicenciasMs($fila['cantidadcomprada'] ?? 0);
-        $asignadas = (int)montoLicenciasMs($fila['licenciasasignadas'] ?? 0);
+        /* En el Excel viene como "254, de 3 suscripciones activas", y Microsoft le
+           pone marcas invisibles de dirección de texto alrededor del número: vale el
+           primer número que aparezca. Juntando todos los dígitos quedaba 2543. */
+        $txtAsignadas = (string)($fila['licenciasasignadas'] ?? '');
+        $asignadas = preg_match('/(\d[\d\.]*)/u', $txtAsignadas, $mAsig) ? (int)str_replace('.', '', $mAsig[1]) : 0;
 
         $tipoId = tipoDeAliasLicenciasMs($catalogo, $producto);
         if ($tipoId === null) {
@@ -1359,7 +1599,6 @@ function repartirLicenciasMs(array $lineas, array $facturas, array $suscripcione
        cobran lo mismo por la misma licencia y la planilla tiene que mostrar el
        precio de cada factura, no un número que no aparece en ninguna. */
     $lineasPorTipo = [];
-    $cantidadFacturada = [];
     $porProveedor = [];
     $sueltos = [];
     foreach ($facturas as $f) {
@@ -1380,7 +1619,6 @@ function repartirLicenciasMs(array $lineas, array $facturas, array $suscripcione
         $lineasPorTipo[$tipoId][$proveedor]['monto'] += $valorLinea;
         $lineasPorTipo[$tipoId][$proveedor]['cantidad'] += $cantLinea;
 
-        $cantidadFacturada[$tipoId] = ($cantidadFacturada[$tipoId] ?? 0) + $cantLinea;
         $porProveedor[] = [
             'proveedor' => $proveedor,
             'tipo_id' => $tipoId,
@@ -1403,7 +1641,18 @@ function repartirLicenciasMs(array $lineas, array $facturas, array $suscripcione
         $nombreTipo = $catalogo['tipos'][$tipoId]['nombre'] ?? ('Tipo ' . $tipoId);
         $porSucursal = $conteo[$tipoId] ?? [];
         $asignadas = array_sum($porSucursal);
-        $facturadas = (int)($cantidadFacturada[$tipoId] ?? 0);
+        /* Cuantas facturo el proveedor. Si su linea no trae cantidad —el detalle
+           de Claro son montos y nada mas— se usan las que dice el CSV de productos
+           que le compro. Sin esto el descalce mentia: decia "facturadas 0, en uso
+           254" cuando la factura de Claro cubria las 254. Es el mismo criterio con
+           el que se reparte la plata mas abajo, para que la tabla y el reparto no
+           cuenten distinto. */
+        $facturadas = 0;
+        foreach ($lineasProv as $provCant => $lCant) {
+            $facturadas += $lCant['cantidad'] > 0
+                ? (int)$lCant['cantidad']
+                : (int)($proveedoresPorTipo[$tipoId][$provCant] ?? 0);
+        }
         if ($facturadas !== $asignadas) {
             $descalces[] = ['tipo' => $nombreTipo, 'facturadas' => $facturadas, 'asignadas' => $asignadas];
         }
@@ -1472,9 +1721,16 @@ function repartirLicenciasMs(array $lineas, array $facturas, array $suscripcione
 
         /* Cuando las venden los dos proveedores, la regla acordada es juntar
            todas las licencias del tipo y que cada una cueste lo mismo: se suma
-           lo que cobran ambos y se divide por las licencias en uso. Es el costo
+           lo que cobran ambos y se divide por las CONTRATADAS. Es el costo
            medio ponderado, y evita tener que decidir —sin ningún dato que lo
-           respalde— cuál sucursal usa la licencia de cuál proveedor. */
+           respalde— cuál sucursal usa la licencia de cuál proveedor.
+
+           Se divide por las contratadas y no por las que están en uso, porque
+           los proveedores facturan la suscripción completa: con 16 Power BI Pro
+           contratadas y 15 en uso, dividir por 15 le carga a esas 15 personas
+           el costo de la que sobra y hace desaparecer el desperdicio. Lo que no
+           se usa va a su propia fila, igual que en el camino de un solo
+           proveedor. */
         if ($promediarMixtos && count($bolsa) > 1) {
             $montoTipo = 0.0;
             $numeros = [];
@@ -1484,12 +1740,21 @@ function repartirLicenciasMs(array $lineas, array $facturas, array $suscripcione
                 if (trim((string)$l['factura_numero']) !== '') $numeros[trim((string)$l['factura_numero'])] = true;
                 if ($fecha === '') $fecha = (string)$l['factura_fecha'];
             }
-            $unitario = $asignadas > 0 ? ($montoTipo / $asignadas) : 0.0;
+            $contratadas = (int)array_sum($bolsa);
+            $unitario = $contratadas > 0 ? ($montoTipo / $contratadas) : 0.0;
+            /* Nunca mas de 1: si se usan mas licencias de las facturadas —pasa
+               cuando falta la factura de un proveedor— no se puede repartir mas
+               plata de la que dicen los documentos. */
+            $montoUsado = $contratadas > 0
+                ? $montoTipo * min(1.0, $asignadas / $contratadas)
+                : $montoTipo;
             $etiqueta = implode(' + ', array_keys($bolsa));
 
-            foreach (repartirMontoLicenciasMs($montoTipo, $porSucursal) as $sucursal => $valor) {
+            $puesto = 0.0;
+            foreach (repartirMontoLicenciasMs($montoUsado, $porSucursal) as $sucursal => $valor) {
                 $unidades = (int)$porSucursal[$sucursal];
                 if ($unidades <= 0 && $valor <= 0) continue;
+                $puesto += (float)$valor;
                 $detalle[] = [
                     'sucursal' => $sucursal,
                     'tipo_id' => $tipoId,
@@ -1502,6 +1767,25 @@ function repartirLicenciasMs(array $lineas, array $facturas, array $suscripcione
                     'valor_total' => (float)$valor,
                     'proveedor_repartido' => true,
                 ];
+            }
+
+            /* Lo que se paga por las que nadie usa, a la vista. */
+            $sobranteTipo = $montoTipo - $puesto;
+            if (round($sobranteTipo) > 0) {
+                foreach (repartirMontoLicenciasMs($sobranteTipo, $porSucursal) as $sucursal => $valor) {
+                    if ($valor <= 0) continue;
+                    $detalle[] = [
+                        'sucursal' => $sucursal,
+                        'tipo_id' => $tipoId,
+                        'tipo' => $nombreTipo . ' · pagadas sin asignar',
+                        'proveedor' => '',
+                        'factura_numero' => '',
+                        'factura_fecha' => '',
+                        'cantidad' => 0,
+                        'valor_unitario' => 0.0,
+                        'valor_total' => (float)$valor,
+                    ];
+                }
             }
             continue;
         }
@@ -1770,15 +2054,179 @@ function detallePorUsuarioLicenciasMs(array $lineas, array $reparto, array $cata
 
    Las personas sin centro quedan juntas en "Sin centro de costo": no se reparten
    ni se esconden, porque son las que hay que ir a preguntarle a RRHH. */
-function costoPorCentroLicenciasMs(array $detalleUsuarios, array $catalogo, string $soloSucursal = 'Casa Matriz'): array {
-    $soloClave = normalizarNombreLic($soloSucursal);
+/*
+   EL COSTO POR SUCURSAL, SACADO DE LO QUE YA SE REPARTIO POR PERSONA
+
+   Es la misma plata que la tabla por centro de costo, agrupada de otra forma.
+   Al salir las dos de la misma fuente, el valor unitario es uno solo en todo el
+   Excel y las dos tablas cuadran entre si y con la factura.
+
+   El proveedor se pone por tipo de licencia, no por persona: Microsoft no
+   registra de que compra salio el asiento de cada uno. Cuando un producto lo
+   venden los dos, van los dos nombres.
+*/
+function costoPorSucursalLicenciasMs(array $detalleUsuarios, array $facturas): array {
+    $provDeTipo = [];
+    $fcDeTipo = [];
+    foreach ($facturas as $f) {
+        $tid = (int)($f['tipo_id'] ?? 0);
+        if ($tid === 0) continue;
+        $prov = trim((string)($f['proveedor'] ?? ''));
+        $num  = trim((string)($f['factura_numero'] ?? ''));
+        if ($prov !== '') $provDeTipo[$tid][$prov] = true;
+        if ($num !== '')  $fcDeTipo[$tid][$num] = true;
+    }
+
+    $filas = [];
+    foreach ($detalleUsuarios as $u) {
+        $suc = trim((string)($u['sucursal'] ?? '')) ?: 'Sin sucursal';
+        $tid = (int)($u['tipo_id'] ?? 0);
+        $clave = $suc . '|' . $tid;
+        if (!isset($filas[$clave])) {
+            $filas[$clave] = [
+                'sucursal'       => $suc,
+                'tipo_id'        => $tid,
+                'tipo'           => trim((string)($u['tipo'] ?? '')),
+                'proveedor'      => isset($provDeTipo[$tid]) ? implode(' + ', array_keys($provDeTipo[$tid])) : '',
+                'factura_numero' => isset($fcDeTipo[$tid])   ? implode(' / ', array_keys($fcDeTipo[$tid]))   : '',
+                'cantidad'       => 0,
+                'valor_total'    => 0.0,
+            ];
+        }
+        $filas[$clave]['cantidad']++;
+        $filas[$clave]['valor_total'] += (float)($u['valor'] ?? 0);
+    }
+    /* Un solo precio por tipo de licencia, no uno por sucursal: sacado fila
+       por fila, el redondeo al peso del reparto deja la misma licencia a
+       8.421,80 en una sucursal y 8.421,67 en otra, y leido en la planilla
+       parece que cada sucursal paga distinto. */
+    $totalTipo = [];
+    $cantTipo = [];
+    foreach ($filas as $v) {
+        $totalTipo[$v['tipo_id']] = ($totalTipo[$v['tipo_id']] ?? 0) + $v['valor_total'];
+        $cantTipo[$v['tipo_id']]  = ($cantTipo[$v['tipo_id']] ?? 0) + $v['cantidad'];
+    }
+    foreach ($filas as $k => $v) {
+        $c = $cantTipo[$v['tipo_id']] ?? 0;
+        $filas[$k]['valor_unitario'] = $c > 0 ? $totalTipo[$v['tipo_id']] / $c : 0.0;
+    }
+
+    uasort($filas, function ($a, $b) {
+        $aSin = $a['sucursal'] === 'Sin sucursal' ? 1 : 0;
+        $bSin = $b['sucursal'] === 'Sin sucursal' ? 1 : 0;
+        if ($aSin !== $bSin) return $aSin - $bSin;
+        $c = strcasecmp($a['sucursal'], $b['sucursal']);
+        if ($c !== 0) return $c;
+        return $a['tipo_id'] <=> $b['tipo_id'];
+    });
+    return array_values($filas);
+}
+
+/*
+   LAS QUE ESTAN PAGADAS Y NO LAS TIENE NADIE
+
+   Al repartir entre los que la usan, lo que se paga de mas queda adentro del
+   valor de cada persona y deja de verse. Esto es para la nota al pie: que no se
+   pierda de vista, porque es lo que hay que reclamarle al proveedor.
+
+   OJO: la cantidad de la factura de Claro no la manda Claro —su detalle trae el
+   monto y nada mas—, la copia el sistema del CSV de productos del tenant. Por
+   eso la nota dice "compradas", no "cobradas".
+*/
+function licenciasSinUsarLicenciasMs(array $facturas, array $detalleUsuarios, array $catalogo): array {
+    $compradas = [];
+    foreach ($facturas as $f) {
+        $tid = (int)($f['tipo_id'] ?? 0);
+        if ($tid === 0) continue;
+        $compradas[$tid] = ($compradas[$tid] ?? 0) + (int)($f['cantidad'] ?? 0);
+    }
+    $enUso = [];
+    foreach ($detalleUsuarios as $u) {
+        $tid = (int)($u['tipo_id'] ?? 0);
+        if ($tid === 0) continue;
+        $enUso[$tid] = ($enUso[$tid] ?? 0) + 1;
+    }
+
+    $out = [];
+    foreach ($compradas as $tid => $n) {
+        $usadas = $enUso[$tid] ?? 0;
+        if ($n <= $usadas) continue;
+        $out[] = [
+            'tipo'      => $catalogo['tipos'][$tid]['nombre'] ?? '',
+            'compradas' => $n,
+            'en_uso'    => $usadas,
+            'sin_usar'  => $n - $usadas,
+        ];
+    }
+    return $out;
+}
+
+/* ---------- Las sucursales que trabajan con centro de costo ----------
+   Recursos Humanos define centros solo para estas: las demas se cargan por
+   sucursal. Esta escrito aca y no repetido en cada funcion, para que sumar
+   una sucursal sea cambiar una linea.
+
+   Cuando RRHH mande los centros de otra sucursal, se agrega a la lista. */
+function sucursalesConCentroLicenciasMs(): array {
+    return ['Casa Matriz', 'Sala de Ventas'];
+}
+
+/* Si la persona es de una sucursal que trabaja con centro de costo. */
+function entraEnElCorteDeCentrosLicMs(array $u, array $sucursales): bool {
+    if (!$sucursales) return true;   // sin lista, entran todas
+    $suya = normalizarNombreLic((string)($u['sucursal'] ?? ''));
+    foreach ($sucursales as $s) {
+        if (normalizarNombreLic($s) === $suya) return true;
+    }
+    return false;
+}
+
+/* ---------- El detalle persona por persona, ordenado por centro de costo ----------
+   Es la tabla que se armaba a mano en Excel para contabilidad: una fila por
+   persona y por licencia, con su correo, que licencia es, cuanto vale y a que
+   centro se carga.
+
+   Una persona con dos licencias sale dos veces, que es como se cobra. Se ordena
+   por centro y dentro de cada uno por nombre, y "Sin centro de costo" queda al
+   final para que no se confunda con un centro de verdad. */
+function detallePorCentroLicenciasMs(array $detalleUsuarios, ?array $sucursales = null): array {
+    if ($sucursales === null) $sucursales = sucursalesConCentroLicenciasMs();
+    $filas = [];
+    foreach ($detalleUsuarios as $u) {
+        if (!entraEnElCorteDeCentrosLicMs($u, $sucursales)) continue;
+        $centro = trim((string)($u['centro_costo'] ?? ''));
+        $filas[] = [
+            'centro_costo' => $centro !== '' ? $centro : 'Sin centro de costo',
+            'nombre' => trim((string)($u['nombre'] ?? '')),
+            'upn' => trim((string)($u['upn'] ?? '')),
+            'tipo' => trim((string)($u['tipo'] ?? '')),
+            'valor' => (float)($u['valor'] ?? 0),
+            'sucursal' => trim((string)($u['sucursal'] ?? '')),
+        ];
+    }
+
+    usort($filas, function ($a, $b) {
+        $aSin = $a['centro_costo'] === 'Sin centro de costo' ? 1 : 0;
+        $bSin = $b['centro_costo'] === 'Sin centro de costo' ? 1 : 0;
+        if ($aSin !== $bSin) return $aSin - $bSin;
+        $c = strcasecmp($a['centro_costo'], $b['centro_costo']);
+        if ($c !== 0) return $c;
+        $n = strcasecmp($a['nombre'] !== '' ? $a['nombre'] : $a['upn'],
+                        $b['nombre'] !== '' ? $b['nombre'] : $b['upn']);
+        if ($n !== 0) return $n;
+        return strcasecmp($a['tipo'], $b['tipo']);
+    });
+
+    return $filas;
+}
+function costoPorCentroLicenciasMs(array $detalleUsuarios, array $catalogo, ?array $sucursales = null): array {
+    if ($sucursales === null) $sucursales = sucursalesConCentroLicenciasMs();
     $porCentro = [];
     foreach ($detalleUsuarios as $u) {
-        /* Solo la sucursal que se pide (por omisión Casa Matriz): los centros de
-           costo que define RRHH son de la estructura de Casa Matriz, y las
-           sucursales se cargan por sucursal. Mezclarlas dejaba una fila enorme de
-           "Sin centro de costo" que no era un centro, eran las sucursales. */
-        if ($soloClave !== '' && normalizarNombreLic((string)($u['sucursal'] ?? '')) !== $soloClave) continue;
+        /* Solo las sucursales que trabajan con centro de costo. Si entraran todas,
+           quedaría una fila enorme de "Sin centro de costo" que no es un centro:
+           son las demás sucursales, que se cargan por sucursal. */
+        if (!entraEnElCorteDeCentrosLicMs($u, $sucursales)) continue;
 
         $centro = trim((string)($u['centro_costo'] ?? ''));
         if ($centro === '') $centro = 'Sin centro de costo';
@@ -1812,12 +2260,13 @@ function costoPorCentroLicenciasMs(array $detalleUsuarios, array $catalogo, stri
 
 /* Las personas que tienen licencia pero a las que RRHH no les puso centro de
    costo. Hay que preguntarlas: su plata queda sin repartir a ningún centro. */
-function sinCentroLicenciasMs(array $detalleUsuarios, string $soloSucursal = 'Casa Matriz'): array {
-    $soloClave = normalizarNombreLic($soloSucursal);
+function sinCentroLicenciasMs(array $detalleUsuarios, ?array $sucursales = null): array {
+    if ($sucursales === null) $sucursales = sucursalesConCentroLicenciasMs();
     $out = [];
     foreach ($detalleUsuarios as $u) {
-        /* Igual que arriba: solo se reclama por los de Casa Matriz. */
-        if ($soloClave !== '' && normalizarNombreLic((string)($u['sucursal'] ?? '')) !== $soloClave) continue;
+        /* Igual que arriba: solo se reclama por las sucursales que trabajan con
+           centro de costo. */
+        if (!entraEnElCorteDeCentrosLicMs($u, $sucursales)) continue;
         if (trim((string)($u['centro_costo'] ?? '')) !== '') continue;
         $upn = mb_strtolower(trim((string)($u['upn'] ?? '')), 'UTF-8');
         if ($upn === '') continue;

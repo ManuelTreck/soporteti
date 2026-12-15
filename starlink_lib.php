@@ -210,35 +210,84 @@ function parsearDesgloseStarlink(string $texto): array {
         $precio = count($importes) >= 3 ? $importes[0] : 0.0;
         $impuesto = count($importes) >= 3 ? $importes[1] : 0.0;
 
-        /* La antena viene en el renglón de abajo, o pegada al monto que bajó. */
-        $kit = '';
-        $sucursalPdf = '';
-        for ($j = $i + 1; $j < min($i + 3, $total); $j++) {
+        /* Las antenas del cargo. Hasta octubre 2026 venía una sola, en el renglón
+           de abajo. Desde noviembre Starlink junta varias en el mismo cargo
+           ("Cant. 3"): la primera viene en la misma fila del cargo y las demás en
+           los renglones de abajo, una por renglón:
+
+               1  Puerto Montt KIT4030220556WD   3  CLP 17.647  CLP 10.059  63.000
+                  Punta Arenas KIT4030220584FD
+                  Arica KIT403022052VV6
+
+           Se juntan todas y el importe se reparte entre ellas: parejo, salvo que
+           el recibo diga cuántas son de cada una, como en las recargas:
+
+               1  12:00 a. m.)   24  CLP 14.706  CLP 67.059  CLP
+                  Starlink B Santa Rosa KIT300475060 (13)  420.003
+                  Valle IP Publica KIT40169505834B (11)
+           */
+        $antenas = [];   // kit => ['nombre' => ..., 'peso' => ...]
+        $conPeso = false;
+        $sumarAntena = function (string $renglon) use (&$antenas, &$conPeso): bool {
+            if (!preg_match('/^(.+?)\s+(KIT[A-Z0-9]+)\b(?:\s*\((\d+)\))?/u', trim($renglon), $a)) return false;
+            $kit = $a[2];
+            if (!isset($antenas[$kit])) {
+                $peso = isset($a[3]) && $a[3] !== '' ? max(1, (int)$a[3]) : 1;
+                if (isset($a[3]) && $a[3] !== '') $conPeso = true;
+                $antenas[$kit] = ['nombre' => trim(preg_replace('/\s+/', ' ', $a[1])), 'peso' => $peso];
+            }
+            return true;
+        };
+        $sumarAntena($antesDeMonto);
+        for ($j = $i + 1; $j < $total; $j++) {
             $siguiente = trim($utiles[$j]);
-            if (preg_match($reAntena, $siguiente, $a)) {
-                $sucursalPdf = trim(preg_replace('/\s+/', ' ', $a[1]));
-                $kit = $a[2];
-                break;
-            }
-            if (preg_match('/^(.+?)\s+(KIT[A-Z0-9]+)\s/u', $siguiente, $a)) {
-                $sucursalPdf = trim(preg_replace('/\s+/', ' ', $a[1]));
-                $kit = $a[2];
-                break;
-            }
-            if (!$usadoSiguiente) break;   // solo se busca más abajo si el monto bajó
+            /* La fila del cargo siguiente: aquí terminan las antenas de este. */
+            if (preg_match('/^\d{1,3}\s+/u', $siguiente) && stripos($siguiente, 'CLP') !== false) break;
+            if ($sumarAntena($siguiente)) continue;
+            /* El renglón al que bajó el monto puede no traer antena: se sigue mirando. */
+            if ($j === $i + 1 && $usadoSiguiente) continue;
+            break;
         }
 
-        $lineas[] = [
-            'tabla' => $tablaActual,
-            'linea_num' => $numeroFila,
-            'descripcion' => trim(preg_replace('/\s+/', ' ', $antesDeMonto)),
-            'cantidad' => max(1, $cantidad),
-            'precio_unitario' => $precio,
-            'impuesto' => $impuesto,
-            'importe' => $importe,
-            'kit' => $kit,
-            'sucursal_pdf' => $sucursalPdf,
-        ];
+        $descripcion = trim(preg_replace('/\s+/', ' ', preg_replace('/KIT[A-Z0-9]+(\s*\(\d+\))?/u', '', $antesDeMonto)));
+        if (!$antenas) {
+            $lineas[] = [
+                'tabla' => $tablaActual, 'linea_num' => $numeroFila, 'descripcion' => $descripcion,
+                'cantidad' => max(1, $cantidad), 'precio_unitario' => $precio, 'impuesto' => $impuesto,
+                'importe' => $importe, 'kit' => '', 'sucursal_pdf' => '',
+            ];
+            continue;
+        }
+
+        /* Una línea por antena, con su parte según su peso. Los pesos que sobran
+           al redondear van a la última, para que la suma sea exactamente el
+           importe del recibo. */
+        $n = count($antenas);
+        $pesoTotal = array_sum(array_column($antenas, 'peso'));
+        $repartidoImp = 0.0;
+        $repartidoImpuesto = 0.0;
+        $k = 0;
+        foreach ($antenas as $kit => $ant) {
+            $k++;
+            $ultima = $k === $n;
+            $suImporte = $ultima ? $importe - $repartidoImp : round($importe * $ant['peso'] / $pesoTotal);
+            $suImpuesto = $ultima ? $impuesto - $repartidoImpuesto : round($impuesto * $ant['peso'] / $pesoTotal);
+            $repartidoImp += $suImporte;
+            $repartidoImpuesto += $suImpuesto;
+            $lineas[] = [
+                'tabla' => $tablaActual,
+                'linea_num' => $numeroFila,
+                'descripcion' => $descripcion,
+                /* 3 antenas con "Cant. 3": una cada una. Con "(13)" y "(11)": esas.
+                   Una sola antena con "Cant. 4" (4 recargas): las 4 son suyas. */
+                'cantidad' => $conPeso ? $ant['peso'] : ($n === 1 ? max(1, $cantidad) : max(1, (int)round($cantidad / $n))),
+                'precio_unitario' => $precio,
+                'impuesto' => $suImpuesto,
+                'importe' => $suImporte,
+                'kit' => $kit,
+                'sucursal_pdf' => $ant['nombre'],
+            ];
+        }
     }
 
     /* Cabecera del recibo. */
@@ -247,8 +296,11 @@ function parsearDesgloseStarlink(string $texto): array {
     $cuenta = '';
     if (preg_match('/\b(ACC-[A-Z0-9-]+)/i', $texto, $m)) $cuenta = trim($m[1]);
     $fecha = null;
-    if (preg_match('/Fecha\s+del\s+recibo:\s*([^\n]+)/iu', $texto, $m)) {
-        $fecha = fechaStarlinkDesdeTexto($m[1]);
+    /* "Fecha del recibo: jueves, 1 de octubre de 2026" hasta septiembre; desde
+       octubre "Fecha de Factura: viernes, 6 de noviembre de" con el año en el
+       renglón de abajo. */
+    if (preg_match('/Fecha\s+(?:del\s+recibo|de\s+factura)\s*:\s*[^\d\n]*(\d{1,2})\s+de\s+([a-záéíóúñ]+)\s+de\b[\s\S]{0,250}?\b(20\d{2})\b/isu', $texto, $m)) {
+        $fecha = fechaStarlinkDesdeTexto($m[1] . ' de ' . $m[2] . ' de ' . $m[3]);
     }
     $totalPdf = 0.0;
     if (preg_match('/Cargos\s+totales\s*CLP\s*([\d.,]+)/iu', $texto, $m)) {

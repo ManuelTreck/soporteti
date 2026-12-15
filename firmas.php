@@ -227,6 +227,12 @@ $sucursales = [
 
     <h3 style="margin-top:24px;">Editar Campos</h3>
     <div style="margin-top:10px; background:rgba(255,255,255,.02); padding:12px; border-radius:10px; border:1px solid rgba(255,255,255,.05);">
+        <?php /* El nombre va primero porque es lo que mas se cambia: hay cuentas que
+                 son de una bodega o de una recepcion, y la firma tiene que llevar el
+                 nombre de la persona que la usa. */ ?>
+        <label style="font-size:11px; color:var(--gris-claro); display:block; margin-bottom:6px;">Nombre y apellido</label>
+        <input type="text" class="sidebar-search" id="nombreInput" placeholder="Nombre que va en la firma..." style="margin-bottom:10px;">
+
         <label style="font-size:11px; color:var(--gris-claro); display:block; margin-bottom:6px;">Cargo</label>
         <input type="text" class="sidebar-search" id="cargoInput" placeholder="Ingrese cargo..." style="margin-bottom:10px;">
 
@@ -291,6 +297,7 @@ const searchInput = document.getElementById('searchInput');
 const colaboradorList = document.getElementById('colaboradorList');
 const sucursalSelect = document.getElementById('sucursalSelect');
 const paisSelect = document.getElementById('paisSelect');
+const nombreInput = document.getElementById('nombreInput');
 const cargoInput = document.getElementById('cargoInput');
 const emailInput = document.getElementById('emailInput');
 const direccionInput = document.getElementById('direccionInput');
@@ -306,7 +313,9 @@ window.addEventListener('DOMContentLoaded', () => {
     renderSucursales(sucursales);
 
     const initialFields = [
-        { x: 28, y: 15, text: "Nombre y apellido", size: 2.5, id: "campo1", editable: false },
+        // El nombre ahora se puede editar con doble clic, igual que los demas:
+        // antes era el unico que no se dejaba.
+        { x: 28, y: 15, text: "Nombre y apellido", size: 2.5, id: "campo1", editable: true },
         { x: 28, y: 30, text: "Cargo", size: 1.8, id: "campo2", editable: true },
         { x: 28, y: 46, text: "Email", size: 1.7, id: "campo3", editable: true },
         { x: 30.4, y: 61.5, text: "celular", size: 1.5, id: "campo4", editable: true, hidden: true },
@@ -357,10 +366,15 @@ function seleccionarColaborador(id) {
     document.querySelectorAll('.colaborador-item').forEach(el => el.classList.remove('selected'));
     document.querySelector(`.colaborador-item[data-id="${id}"]`)?.classList.add('selected');
 
-    campos.campo1.innerText = nombreFirma(colaborador.Nombre || '');
+    /* El nombre se acorta con la regla de siempre y ese mismo texto queda en el
+       input: asi lo que se ve escrito es exactamente lo que sale en la firma, y
+       desde ahi se puede cambiar por el de la persona que usa la cuenta. */
+    const nombreParaFirma = nombreFirma(colaborador.Nombre || '');
+    campos.campo1.innerText = nombreParaFirma || 'Nombre y apellido';
     campos.campo2.innerText = colaborador.Cargo || 'Cargo';
     campos.campo3.innerText = colaborador.Email ? colaborador.Email.toLowerCase() : 'Email';
 
+    nombreInput.value = nombreParaFirma;
     cargoInput.value = colaborador.Cargo || '';
     emailInput.value = colaborador.Email || '';
 
@@ -485,6 +499,10 @@ searchInput.addEventListener('input', (e) => {
     }).slice(0, 50);
 
     renderColaboradores(filtrados);
+});
+
+nombreInput.addEventListener('input', (e) => {
+    campos.campo1.innerText = e.target.value || 'Nombre y apellido';
 });
 
 cargoInput.addEventListener('input', (e) => {
@@ -675,7 +693,9 @@ function setupEvents(box) {
         });
 
         box.addEventListener('input', () => {
-            if (box.id === 'campo2') {
+            if (box.id === 'campo1') {
+                nombreInput.value = box.innerText;
+            } else if (box.id === 'campo2') {
                 cargoInput.value = box.innerText;
             } else if (box.id === 'campo3') {
                 emailInput.value = box.innerText.toLowerCase();

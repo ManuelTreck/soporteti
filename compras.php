@@ -80,9 +80,12 @@ function guardarArchivoCompra($archivo, int $compraId, string $tipo, string $slu
     /* Las cotizaciones y las OC son documentos escaneados; los exportes del
        tenant son CSV. Cada uno con su lista, para no abrir la puerta de más. */
     if ($formato === 'csv') {
-        $permitidas = ['csv', 'txt'];
-        $mimesOk = ['text/plain', 'text/csv', 'application/csv', 'application/vnd.ms-excel'];
-        $aviso = 'Solo se permiten archivos CSV.';
+        /* El CSV del tenant, o el mismo exporte en Excel. */
+        $permitidas = ['csv', 'txt', 'xlsx', 'xlsm'];
+        $mimesOk = ['text/plain', 'text/csv', 'application/csv', 'application/vnd.ms-excel',
+                    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    'application/vnd.ms-excel.sheet.macroEnabled.12', 'application/zip', 'application/octet-stream'];
+        $aviso = 'Solo se permiten archivos CSV o Excel.';
     } else {
         $permitidas = ['pdf', 'jpg', 'jpeg', 'png'];
         $mimesOk = ['application/pdf', 'image/jpeg', 'image/png'];
@@ -541,7 +544,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $periodo = trim((string)($_POST['licms_periodo'] ?? ''));
-            if (!preg_match('/^\d{4}-\d{2}$/', $periodo)) $periodo = date('Y-m');
+            /* Sin mes: el anterior, que es el que se paga (la factura viene con un mes de desfase). */
+            if (!preg_match('/^\d{4}-\d{2}$/', $periodo)) $periodo = date('Y-m', strtotime('first day of last month'));
 
             $catalogoLic = catalogoLicenciasMs($pdo);
             $repartoPrevio = repartirLicenciasMs($lineasPost, $factPost, $suscPost, $catalogoLic);
@@ -631,6 +635,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     textoCompra($f['sucursal_fija'] ?? '', 120),
                     (isset($f['reparto_tipo_id']) && $f['reparto_tipo_id'] !== '' && $f['reparto_tipo_id'] !== null) ? (int)$f['reparto_tipo_id'] : null,
                 ]);
+            }
+
+            /* Los centros de costo de recursos humanos, si vinieron en el mismo
+               viaje. No son del mes: es una tabla por persona que se actualiza,
+               asi que se guardan igual aunque el mes ya exista. */
+            $centrosPost = json_decode((string)($_POST['licms_centros'] ?? '[]'), true);
+            $resumenCentros = null;
+            if (is_array($centrosPost) && $centrosPost) {
+                $resumenCentros = guardarCentrosLicenciasMs($pdo, $centrosPost);
             }
 
             /* El CSV de usuarios queda guardado por si hay que revisar. */
@@ -741,6 +754,83 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $flag = 'aviso&m=' . rawurlencode('Se agregó la factura ' . ($numFc !== '' ? $numFc . ' ' : '') . 'de ' . $provFc
                   . ': ' . $puestas . ' línea(s). El mes quedó en ' . moneyCompra($repFc['total_facturado']) . ' facturado.');
+            $redir = 'compras.php';
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            $flag = 'error&m=' . rawurlencode($e->getMessage());
+            $redir = 'compras.php';
+        }
+    }
+
+    if ($accion === 'licms_agregar_productos') {
+        $idLicPr = (int)($_POST['id'] ?? 0);
+        try {
+            asegurarTablasLicenciasMs($pdo);
+
+            $stPer = $pdo->prepare("SELECT id, periodo FROM licencias_ms_periodos WHERE id = ? LIMIT 1");
+            $stPer->execute([$idLicPr]);
+            $perPr = $stPer->fetch(PDO::FETCH_ASSOC);
+            if (!$perPr) throw new RuntimeException('No existe ese mes.');
+
+            $suscPr = json_decode((string)($_POST['licms_pr_suscripciones'] ?? '[]'), true);
+            if (!is_array($suscPr) || !$suscPr) throw new RuntimeException('No llegó el detalle de los productos.');
+
+            $pdo->beginTransaction();
+
+            /* El CSV de productos es la foto completa del tenant: se reemplaza,
+               no se suma. Si no, el mismo archivo cargado dos veces duplicaría
+               las licencias compradas y el reparto saldría a la mitad. */
+            $pdo->prepare("DELETE FROM licencias_ms_suscripciones WHERE periodo_id = ?")->execute([$idLicPr]);
+
+            $insPr = $pdo->prepare("
+                INSERT INTO licencias_ms_suscripciones
+                    (periodo_id, tipo_id, producto_crudo, proveedor, perfil, compradas, asignadas)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            ");
+            $puestasPr = 0;
+            foreach ($suscPr as $s) {
+                $tipoPr = (isset($s['tipo_id']) && $s['tipo_id'] !== null && $s['tipo_id'] !== '') ? (int)$s['tipo_id'] : null;
+                $insPr->execute([
+                    $idLicPr,
+                    $tipoPr,
+                    textoCompra($s['producto_crudo'] ?? '', 200),
+                    textoCompra($s['proveedor'] ?? '', 120),
+                    textoCompra($s['perfil'] ?? '', 190),
+                    (int)($s['compradas'] ?? 0),
+                    (int)($s['asignadas'] ?? 0),
+                ]);
+                $puestasPr++;
+            }
+            if ($puestasPr === 0) throw new RuntimeException('Ninguna suscripción se pudo reconocer.');
+
+            /* El archivo queda guardado para poder volver a mirarlo, igual que
+               cuando se carga el mes completo. */
+            $rutaPr = guardarArchivoCompra($_FILES['licms_pr_archivo'] ?? null, $idLicPr,
+                                           'licencias_productos', 'licencias_ms_' . $perPr['periodo'], 'csv');
+            if ($rutaPr !== '') {
+                $pdo->prepare("UPDATE licencias_ms_periodos SET archivo_productos = ? WHERE id = ?")
+                    ->execute([$rutaPr, $idLicPr]);
+            }
+
+            /* Igual que al agregar una factura: se cierra ANTES de recalcular,
+               porque el recálculo pasa por asegurarTablasLicenciasMs() y MySQL
+               cierra la transacción sola con cualquier DDL. */
+            $pdo->commit();
+
+            $repPr = desgloseGuardadoLicenciasMs($pdo, $idLicPr);
+            $pdo->prepare("
+                UPDATE licencias_ms_periodos
+                SET total_asignado = ?, total_facturado = ?, cuadra = ?
+                WHERE id = ?
+            ")->execute([
+                $repPr['total_asignado'],
+                $repPr['total_facturado'],
+                abs((float)$repPr['total_asignado'] - (float)$repPr['total_facturado']) <= 2 ? 1 : 0,
+                $idLicPr,
+            ]);
+
+            $flag = 'aviso&m=' . rawurlencode('Se cargaron ' . $puestasPr . ' suscripción(es) al mes ' . $perPr['periodo']
+                  . '. Ahora se sabe cuántas licencias compró cada proveedor.');
             $redir = 'compras.php';
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -982,13 +1072,15 @@ $sucursalesStl = nombresConocidosStarlink($pdo);
    ========================================================== */
 asegurarTablasLicenciasMs($pdo);
 $periodoLic = trim((string)($_GET['periodo_lic'] ?? ''));
-$sqlLic = "SELECT * FROM licencias_ms_periodos";
+$sqlLic = "SELECT p.*,
+               (SELECT COUNT(*) FROM licencias_ms_suscripciones s WHERE s.periodo_id = p.id) AS n_suscripciones
+            FROM licencias_ms_periodos p";
 $paramsLic = [];
 if (preg_match('/^\d{4}-\d{2}$/', $periodoLic)) {
-    $sqlLic .= " WHERE periodo = ?";
+    $sqlLic .= " WHERE p.periodo = ?";
     $paramsLic[] = $periodoLic;
 }
-$sqlLic .= " ORDER BY periodo DESC, id DESC";
+$sqlLic .= " ORDER BY p.periodo DESC, p.id DESC";
 $stLic = $pdo->prepare($sqlLic);
 $stLic->execute($paramsLic);
 $periodosLicGuardados = $stLic->fetchAll(PDO::FETCH_ASSOC);
@@ -1173,6 +1265,18 @@ $puedeEditar = esAdmin();
         textarea.detalle-lista{height:104px;line-height:1.45}
         .detalle-items{margin:0;padding-left:16px}
         .detalle-items li{margin:0 0 2px;font-weight:800;color:#222;line-height:1.35}
+/* El recuadro donde se sueltan todos los archivos del mes juntos. */
+.lic-soltar{border:2px dashed #d9c26a;border-radius:12px;background:#fffdf3;padding:14px 16px;margin-bottom:6px;transition:background .15s,border-color .15s}
+.lic-soltar.encima{background:#fff6d6;border-color:var(--yellow)}
+.lic-soltar-cara{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.lic-soltar-cara > i{font-size:26px;color:#c79a06;flex:0 0 auto}
+.lic-soltar-cara > div{flex:1;min-width:220px}
+.lic-soltar-cara b{display:block;font-size:13px;color:#111}
+.lic-soltar-cara span{display:block;font-size:11.5px;color:#5b6675;margin-top:3px;line-height:1.45}
+.lic-soltar-est{font-weight:900;font-size:10.5px;text-transform:uppercase;letter-spacing:.3px;padding:2px 7px;border-radius:20px;white-space:nowrap}
+.lic-soltar-est.bien{background:#e5f6ec;color:#1c7a41}
+.lic-soltar-est.ojo{background:#fff4d6;color:#8a6100}
+.lic-soltar-est.fuera{background:#eceff2;color:#5b6675}
         .paso-num{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;background:var(--yellow);color:#111;font-size:10px;margin-right:6px}
         .paso-uno{border:2px dashed var(--yellow);background:#fffdf2;border-radius:8px;padding:14px}
         .paso-uno.listo{border-style:solid;border-color:var(--green);background:#f3fbf6}
@@ -1226,6 +1330,25 @@ $puedeEditar = esAdmin();
         .stl-pendientes .hint{margin:0 0 10px}
         .stl-kit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;margin-top:7px}
         .stl-kit .mono{font-size:11px;color:#111;word-break:break-all}
+        /* La grilla de centros de costo: compacta, como las demas del sistema. */
+        #ccTabla{width:100%;min-width:0;border-collapse:collapse;font-size:11px;table-layout:fixed}
+        #ccTabla thead th{position:sticky;top:0;z-index:2;background:#111;color:#fff;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.3px;height:30px;padding:0 8px;text-align:left;white-space:nowrap}
+        #ccTabla tbody td{height:26px;padding:3px 8px;border-bottom:1px solid #eee;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;color:#222}
+        #ccTabla tbody tr:hover td{background:#fffdf3}
+        #ccTabla th.cc-val,#ccTabla td.cc-val{text-align:right;width:82px;font-variant-numeric:tabular-nums}
+        #ccTabla th.cc-centro,#ccTabla td.cc-centro{width:230px;overflow:visible}
+        #ccTabla input.cc-input{width:100%;height:22px;border:1px solid #d7dee6;border-radius:4px;padding:0 6px;font-size:11px;font-weight:800;color:#111;background:#fff}
+        #ccTabla input.cc-input:focus{outline:none;border-color:#ffc107;box-shadow:0 0 0 2px #ffe89a}
+        /* Amarillo el que no tiene centro, para que salte a la vista cual falta. */
+        #ccTabla tr.cc-sin input.cc-input{border-color:#f0d68a;background:#fff9e6}
+        #ccTabla tr.cc-tocado td{background:#fffbea}
+        .cc-vacio{padding:18px;text-align:center;color:#777;font-weight:800}
+        .cc-barra{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:12px 0 8px}
+        .cc-barra label{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;color:#333;margin:0;cursor:pointer}
+        .cc-barra input[type=search]{height:32px;width:220px;font-size:12px}
+        .cc-barra .cc-resumen{font-size:11px;font-weight:800;color:#555;margin-left:auto}
+        .cc-tabla-wrap{max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+
         @media(max-width:820px){.content{padding:16px}.maestro-head{align-items:flex-start;flex-direction:column}.filters{grid-template-columns:1fr}.form-grid{grid-template-columns:1fr}.form-actions{justify-content:stretch;flex-direction:column}.btn{width:100%}}
     </style>
 </head>
@@ -1714,7 +1837,17 @@ $puedeEditar = esAdmin();
                                     <?php /* Para cuando la factura del segundo proveedor llega dias despues: se le
                                              suma a este mes sin borrarlo ni volver a subir el CSV. */ ?>
                                     <button type="button" class="btn yellow sm" onclick="abrirAgregarFacturaLic(<?= $idLic ?>, '<?= h($pLic['periodo']) ?>')" title="Sumarle la factura de otro proveedor a este mes"><i class="fas fa-file-invoice-dollar"></i> Agregar factura</button>
+                                    <?php /* Y lo mismo para el CSV de productos: sin el no se sabe cuantas
+                                             licencias compro cada proveedor y el reparto queda mal, asi que
+                                             cuando falta el boton lo dice en rojo. */ ?>
+                                    <?php /* Lo que importa no es que el archivo este subido, sino que se haya
+         podido leer: el de agosto llego sin encabezados y quedo en cero. */ ?>
+                                    <?php $faltanProdLic = (int)($pLic['n_suscripciones'] ?? 0) === 0; ?>
+                                    <button type="button" class="btn <?= $faltanProdLic ? 'red' : 'dark' ?> sm" onclick="abrirAgregarProductosLic(<?= $idLic ?>, '<?= h($pLic['periodo']) ?>', <?= $faltanProdLic ? 'false' : 'true' ?>)" title="El CSV de productos del tenant: dice de que proveedor es cada licencia"><i class="fas fa-box"></i> <?= $faltanProdLic ? 'Falta productos' : 'Cambiar productos' ?></button>
                                     <button type="button" class="btn blue sm" onclick="verDesgloseLicencias(<?= $idLic ?>)" title="Ver el desglose por sucursal"><i class="fas fa-list"></i> Desglose</button>
+                                    <?php /* La planilla de RRHH no llega a todos: los que quedan fuera salen
+                                             en el Excel como "Sin centro de costo". Aca se les escribe. */ ?>
+                                    <button type="button" class="btn dark sm" onclick="abrirCentrosLic(<?= $idLic ?>, '<?= h($pLic['periodo']) ?>')" title="Ver y completar el centro de costo de cada persona"><i class="fas fa-sitemap"></i> Centros de costo</button>
                                     <form method="POST" style="display:inline" onsubmit="return confirm('¿Enviar este mes a la papelera? Se puede recuperar 30 días.');">
                                         <input type="hidden" name="accion" value="licms_eliminar">
                                         <input type="hidden" name="id" value="<?= $idLic ?>">
@@ -2202,11 +2335,40 @@ function mostrarPanelCompras(nombre){
                 <input type="hidden" name="licms_suscripciones" id="licms_suscripciones">
                 <input type="hidden" name="licms_facturas" id="licms_facturas">
                 <input type="hidden" name="licms_hash" id="licms_hash">
+                <input type="hidden" name="licms_centros" id="licms_centros" value="[]">
 
+                <?php /* =========================================================
+                         TODOS LOS ARCHIVOS DEL MES, DE UNA VEZ
+
+                         Los pasos numerados de abajo siguen ahi y siguen sirviendo.
+                         Esto es el camino corto: se sueltan los archivos juntos y el
+                         sistema los reparte solo.
+                         ========================================================= */ ?>
+                <div class="lic-soltar" id="licSoltar">
+                    <div class="lic-soltar-cara">
+                        <i class="fas fa-cloud-arrow-up"></i>
+                        <div>
+                            <b>Suelta aquí todos los archivos del mes</b>
+                            <span>El CSV de usuarios, el de productos, las facturas de los dos proveedores y la planilla de centros de costo. En cualquier orden: el sistema reconoce cuál es cuál mirando lo que trae dentro.</span>
+                        </div>
+                        <button type="button" class="btn yellow" onclick="document.getElementById('licSoltarInput').click()">
+                            <i class="fas fa-folder-open"></i> Elegir los archivos
+                        </button>
+                    </div>
+                    <input type="file" id="licSoltarInput" multiple accept=".csv,.txt,.xlsx,.xlsm,.pdf" style="display:none">
+                </div>
+
+                <div class="items-wrap oculto" id="licSoltarCaja" style="margin:10px 0 4px">
+                    <table class="stl-tabla" id="licSoltarTabla">
+                        <thead><tr><th>Archivo</th><th style="width:170px">Qué es</th><th>Qué se leyó</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+                <p class="hint oculto" id="licSoltarAviso"></p>
                 <!-- Paso 1: quién tiene qué licencia. -->
                 <div class="paso-uno" id="licPasoUno">
-                    <label><span class="paso-num">1</span> CSV de usuarios del tenant</label>
-                    <input class="form-control" type="file" name="licms_archivo_usuarios" id="licms_archivo_usuarios" accept=".csv,text/csv" required>
+                    <label><span class="paso-num">1</span> Usuarios del tenant <span class="muted" style="text-transform:none;font-weight:700">— CSV o Excel</span></label>
+                    <input class="form-control" type="file" name="licms_archivo_usuarios" id="licms_archivo_usuarios" accept=".csv,.xlsx,.xlsm,text/csv" required>
                     <p class="hint" id="licHintUsuarios">Es el export de usuarios activos. De ahí sale quién tiene cada licencia; la sucursal se saca cruzando el correo contra el maestro de usuarios.</p>
                 </div>
 
@@ -2233,7 +2395,7 @@ function mostrarPanelCompras(nombre){
                     <!-- Paso 2: el CSV de productos, que dice quién vende qué. -->
                     <div style="margin-top:14px">
                         <label><span class="paso-num">2</span> CSV de productos del tenant <span class="muted" style="text-transform:none;font-weight:700">— es el que dice de qué proveedor es cada licencia</span></label>
-                        <input class="form-control" type="file" name="licms_archivo_productos" id="licms_archivo_productos" accept=".csv,text/csv">
+                        <input class="form-control" type="file" name="licms_archivo_productos" id="licms_archivo_productos" accept=".csv,.xlsx,.xlsm,text/csv">
                         <p class="hint" id="licHintProductos">Súbelo también: sin él las filas quedan sin proveedor y no se pueden usar los precios de cada factura.</p>
                         <div class="items-wrap oculto" id="licCajaProductos" style="margin-top:8px">
                             <table class="stl-tabla" id="licTablaProductos">
@@ -2277,8 +2439,11 @@ function mostrarPanelCompras(nombre){
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;flex-wrap:wrap">
                             <button type="button" class="maestro-add-item" onclick="agregarCargoLicencias()"><i class="fas fa-plus"></i> Agregar cargo suelto (consumo extra)</button>
                             <div style="display:flex;align-items:center;gap:8px">
-                                <label style="margin:0;font-size:10px">Período</label>
-                                <input class="form-control" type="month" name="licms_periodo" id="licms_periodo" style="width:170px">
+                                <?php /* La factura llega con un mes de desfase: la de octubre paga
+                                         septiembre. El mes que se guarda es el que se paga. */ ?>
+                                <label style="margin:0;font-size:10px" title="La factura de octubre paga septiembre: elige el mes que se está pagando">Mes que se paga</label>
+                                <input class="form-control" type="month" name="licms_periodo" id="licms_periodo" style="width:170px"
+                                       oninput="this.dataset.tocado = '1'" title="La factura de octubre paga septiembre">
                             </div>
                         </div>
                     </div>
@@ -2304,6 +2469,54 @@ function mostrarPanelCompras(nombre){
 </div>
 
 <!-- Modal: crear una sección nueva -->
+<!-- Modal: el centro de costo de cada persona.
+     El centro lo define Recursos Humanos y llega en su planilla, cruzado por el
+     correo. Quien no esta en esa planilla sale en el Excel como "Sin centro de
+     costo"; aca se le escribe y queda guardado por correo, asi que el mes
+     siguiente ya viene resuelto. -->
+<div class="modal-backdrop" id="modalCentrosLic" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTituloCentros" style="width:min(1020px,100%)">
+        <div class="modal-head">
+            <h3 id="modalTituloCentros"><i class="fas fa-sitemap"></i> Centros de costo <span class="muted" id="ccPeriodo"></span></h3>
+            <button type="button" class="btn gray" onclick="cerrarCentrosLic()"><i class="fas fa-xmark"></i> Cerrar</button>
+        </div>
+        <div class="modal-body">
+            <p class="hint" style="margin:0;font-size:12px;color:#333;font-weight:700;line-height:1.5">
+                El centro de costo lo define Recursos Humanos y llega en su planilla, cruzado por el correo.
+                A quien no est&aacute; en esa planilla el Excel lo deja en &laquo;Sin centro de costo&raquo;: casi siempre es
+                un buz&oacute;n que no es de una persona, el segundo correo de alguien que s&iacute; tiene centro, o alguien que
+                entr&oacute; despu&eacute;s. Escr&iacute;belo ac&aacute; y queda guardado por correo: el mes que viene ya viene resuelto.
+            </p>
+
+            <div class="cc-barra">
+                <label><input type="checkbox" id="ccSoloSin" checked onchange="ccPintar()"> Mostrar solo los que no tienen centro</label>
+                <input class="form-control" type="search" id="ccBuscar" placeholder="Buscar nombre o correo" oninput="ccPintar()">
+                <span class="cc-resumen" id="ccResumen"></span>
+            </div>
+
+            <div class="cc-tabla-wrap">
+                <table id="ccTabla">
+                    <thead>
+                        <tr>
+                            <th>Usuario</th>
+                            <th>Correo</th>
+                            <th>Licencia(s)</th>
+                            <th class="cc-val">Valor</th>
+                            <th class="cc-centro">Centro de costo</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <datalist id="ccConocidos"></datalist>
+
+            <div class="form-actions">
+                <button type="button" class="btn gray" onclick="cerrarCentrosLic()">Cerrar</button>
+                <button type="button" class="btn yellow" id="ccGuardar" onclick="ccGuardar()" disabled><i class="fas fa-save"></i> Guardar centros</button>
+            </div>
+        </div>
+    </div>
+</div>
 <div class="modal-backdrop" id="modalSeccion" aria-hidden="true">
     <div class="modal" role="dialog" aria-modal="true" style="width:min(620px,100%)">
         <div class="modal-head">
@@ -2377,15 +2590,33 @@ function mostrarPanelCompras(nombre){
             <input type="hidden" name="accion" value="licms_agregar_factura">
             <input type="hidden" name="id" id="fcLicPeriodoId" value="">
             <input type="hidden" name="licms_fc_lineas" id="fcLicLineas" value="[]">
-            <input type="hidden" name="licms_fc_proveedor" id="fcLicProveedor" value="">
-            <input type="hidden" name="licms_fc_numero" id="fcLicNumero" value="">
-            <input type="hidden" name="licms_fc_fecha" id="fcLicFecha" value="">
 
             <div class="modal-body">
                 <div class="modal-field full">
                     <label for="fcLicArchivo">La factura del proveedor (PDF, Excel o CSV)</label>
                     <input class="form-control" type="file" id="fcLicArchivo" accept=".pdf,.xlsx,.xlsm,.csv">
                     <small id="fcLicHint" class="stl-hint">El sistema reconoce solo de quién es, su número y su fecha.</small>
+                </div>
+
+                <?php /* A la vista y editables. El PDF de Cloud SCP dice quien lo emite y
+                         que numero tiene; la planilla de Claro no dice ninguna de las dos
+                         cosas, y antes eso dejaba la carga trancada sin salida. */ ?>
+                <div class="modal-field">
+                    <label for="fcLicProveedor">De qué proveedor es</label>
+                    <select class="form-control" name="licms_fc_proveedor" id="fcLicProveedor">
+                        <option value="">— elige el proveedor —</option>
+                        <?php foreach (proveedoresConocidosLicenciasMs($pdo) as $provOpt): ?>
+                            <option value="<?= h($provOpt) ?>"><?= h($provOpt) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="modal-field">
+                    <label for="fcLicNumero">N° de factura</label>
+                    <input class="form-control" type="text" name="licms_fc_numero" id="fcLicNumero" placeholder="Ej: 16544505">
+                </div>
+                <div class="modal-field">
+                    <label for="fcLicFecha">Fecha de la factura</label>
+                    <input class="form-control" type="date" name="licms_fc_fecha" id="fcLicFecha">
                 </div>
 
                 <?php /* Lo que se leyó, para revisarlo antes de guardar. */ ?>
@@ -2409,6 +2640,68 @@ function mostrarPanelCompras(nombre){
                 <span>
                     <button type="button" class="btn dark" onclick="cerrarAgregarFacturaLic()">Cancelar</button>
                     <button type="submit" class="btn yellow" id="fcLicGuardar" disabled>Agregar la factura</button>
+                </span>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
+<?php if ($puedeEditar): ?>
+<?php /* =========================================================
+         CARGAR EL CSV DE PRODUCTOS A UN MES YA GUARDADO
+
+         El mes se puede guardar sin este archivo —la pantalla solo avisa—, y
+         entonces no se sabe cuantas licencias compro cada proveedor. Eso
+         importa cuando la factura no trae la cantidad, como la de Claro: sin
+         el CSV de productos no hay de donde sacarla y el reparto sale mal.
+
+         Se reemplaza, no se suma: es la foto completa del tenant.
+         ========================================================= */ ?>
+<div class="modal-backdrop" id="modalAgregarProductosLic" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tituloAgregarProductosLic">
+        <div class="modal-head">
+            <h2 id="tituloAgregarProductosLic">
+                <i class="fas fa-box"></i> CSV de productos del mes
+                <span class="sub" id="subAgregarProductosLic">Es el que dice de qué proveedor es cada licencia.</span>
+            </h2>
+            <button type="button" class="modal-cerrar" onclick="cerrarAgregarProductosLic()" title="Cerrar">&times;</button>
+        </div>
+
+        <form method="POST" id="formAgregarProductosLic" enctype="multipart/form-data">
+            <input type="hidden" name="accion" value="licms_agregar_productos">
+            <input type="hidden" name="id" id="prLicPeriodoId" value="">
+            <input type="hidden" name="licms_pr_suscripciones" id="prLicSusc" value="[]">
+
+            <div class="modal-body">
+                <div class="modal-field full">
+                    <label for="prLicArchivo">El CSV de productos del tenant</label>
+                    <input class="form-control" type="file" name="licms_pr_archivo" id="prLicArchivo" accept=".csv,.xlsx,.xlsm,text/csv">
+                    <small id="prLicHint" class="stl-hint">En el portal de Microsoft: Facturación &rarr; Productos &rarr; Exportar.</small>
+                </div>
+
+                <?php /* Lo que se leyó, para revisarlo antes de guardar. */ ?>
+                <div id="prLicResumen" style="display:none;margin-top:12px">
+                    <table class="gc-anexo-tabla" style="width:100%">
+                        <thead>
+                            <tr>
+                                <th>Licencia</th>
+                                <th>Quién la vende</th>
+                                <th style="text-align:right">Compradas</th>
+                                <th style="text-align:right">En uso</th>
+                            </tr>
+                        </thead>
+                        <tbody id="prLicFilas"></tbody>
+                    </table>
+                    <div id="prLicTotales" class="stl-hint" style="margin-top:8px"></div>
+                </div>
+            </div>
+
+            <div class="modal-pie">
+                <span class="stl-hint">No toca las personas ni las facturas del mes: solo quién vende qué.</span>
+                <span>
+                    <button type="button" class="btn dark" onclick="cerrarAgregarProductosLic()">Cancelar</button>
+                    <button type="submit" class="btn yellow" id="prLicGuardar" disabled>Guardar los productos</button>
                 </span>
             </div>
         </form>
@@ -3234,6 +3527,162 @@ function verDesgloseLicencias(id){
     fila.style.display = (fila.style.display === 'none' || fila.style.display === '') ? 'table-row' : 'none';
 }
 
+/* ==========================================================
+   EL CENTRO DE COSTO DE CADA PERSONA
+
+   Sale de la planilla de Recursos Humanos, cruzada por el correo. A quien no
+   esta en esa planilla el Excel lo deja en "Sin centro de costo". Aca se le
+   escribe y queda guardado POR CORREO —no por mes—, asi que el mes siguiente
+   ya viene resuelto y no hay que volver a escribirlo.
+
+   Solo salen las personas que van por centro de costo: Casa Matriz y Sala de
+   Ventas. Las demas sucursales se cargan por sucursal y no tienen centro.
+   ========================================================== */
+let ccPersonas = [];
+
+function ccEsc(s){
+    return String(s === null || s === undefined ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function abrirCentrosLic(id, periodo){
+    const m = document.getElementById('modalCentrosLic');
+    if(!m) return;
+    ccPersonas = [];
+    m.classList.add('open');
+    m.setAttribute('aria-hidden', 'false');
+    document.getElementById('ccPeriodo').textContent = periodo ? '· ' + periodo : '';
+    document.getElementById('ccBuscar').value = '';
+    document.getElementById('ccResumen').textContent = '';
+    document.getElementById('ccGuardar').disabled = true;
+    document.querySelector('#ccTabla tbody').innerHTML = '<tr><td colspan="5" class="cc-vacio">Cargando…</td></tr>';
+
+    fetch('centros_licencias_ms.php?periodo_id=' + encodeURIComponent(id), {credentials: 'same-origin'})
+        .then(function(r){ return r.json(); })
+        .then(function(res){
+            const cuerpo = document.querySelector('#ccTabla tbody');
+            if(!res.ok){
+                cuerpo.innerHTML = '<tr><td colspan="5" class="cc-vacio">' + ccEsc(res.error || 'No se pudo leer.') + '</td></tr>';
+                return;
+            }
+            /* "escrito" es lo que se esta editando; "centro" es lo que hay guardado.
+               Comparando los dos se sabe que falta por guardar. */
+            ccPersonas = (res.personas || []).map(function(p){ p.escrito = p.centro; return p; });
+            document.getElementById('ccConocidos').innerHTML =
+                (res.conocidos || []).map(function(c){ return '<option value="' + ccEsc(c) + '">'; }).join('');
+            /* Si no falta ninguno, se muestran todos: no tendria sentido abrir en vacio. */
+            document.getElementById('ccSoloSin').checked = (res.sin_centro || 0) > 0;
+            document.getElementById('ccGuardar').disabled = false;
+            ccPintar();
+        })
+        .catch(function(){
+            document.querySelector('#ccTabla tbody').innerHTML =
+                '<tr><td colspan="5" class="cc-vacio">No se pudo leer la lista.</td></tr>';
+        });
+}
+
+function cerrarCentrosLic(){
+    const m = document.getElementById('modalCentrosLic');
+    if(!m) return;
+    m.classList.remove('open');
+    m.setAttribute('aria-hidden', 'true');
+}
+
+function ccPintar(){
+    const soloSin = document.getElementById('ccSoloSin').checked;
+    const busca   = (document.getElementById('ccBuscar').value || '').trim().toLowerCase();
+    const cuerpo  = document.querySelector('#ccTabla tbody');
+
+    const filas = ccPersonas.filter(function(p){
+        if(soloSin && String(p.escrito || '').trim() !== '') return false;
+        if(busca){
+            const texto = (p.nombre + ' ' + p.correo + ' ' + (p.escrito || '')).toLowerCase();
+            if(texto.indexOf(busca) === -1) return false;
+        }
+        return true;
+    });
+
+    cuerpo.innerHTML = filas.length ? filas.map(function(p){
+        const sin    = String(p.escrito || '').trim() === '';
+        const tocado = String(p.escrito || '') !== String(p.centro || '');
+        return '<tr class="' + (sin ? 'cc-sin' : '') + (tocado ? ' cc-tocado' : '') + '">'
+             + '<td title="' + ccEsc(p.nombre) + '">' + ccEsc(p.nombre || '—') + '</td>'
+             + '<td title="' + ccEsc(p.correo) + '">' + ccEsc(p.correo) + '</td>'
+             + '<td title="' + ccEsc(p.licencias) + '">' + ccEsc(p.licencias) + '</td>'
+             + '<td class="cc-val">' + milesCompra(p.valor) + '</td>'
+             + '<td class="cc-centro"><input class="cc-input" type="text" list="ccConocidos"'
+             + ' value="' + ccEsc(p.escrito) + '" placeholder="Escribe el centro"'
+             + ' data-correo="' + ccEsc(p.correo) + '" oninput="ccEscribir(this)"></td>'
+             + '</tr>';
+    }).join('')
+    : '<tr><td colspan="5" class="cc-vacio">' + (soloSin ? 'Ninguno quedó sin centro de costo.' : 'Nada que mostrar.') + '</td></tr>';
+
+    ccResumenPintar();
+}
+
+function ccResumenPintar(){
+    const sin = ccPersonas.filter(function(p){ return String(p.escrito || '').trim() === ''; }).length;
+    const porGuardar = ccPersonas.filter(function(p){ return String(p.escrito || '') !== String(p.centro || ''); }).length;
+    document.getElementById('ccResumen').innerHTML =
+        '<b>' + ccPersonas.length + '</b> persona(s) · <b>' + sin + '</b> sin centro'
+      + (porGuardar ? ' · <b style="color:#b45309">' + porGuardar + ' por guardar</b>' : '');
+}
+
+/* Se anota lo escrito sin repintar la tabla: repintar mientras se escribe
+   perderia el foco y la letra a medio escribir. */
+function ccEscribir(inp){
+    const correo = inp.getAttribute('data-correo');
+    const p = ccPersonas.find(function(x){ return x.correo === correo; });
+    if(!p) return;
+    p.escrito = inp.value;
+    const tr = inp.closest('tr');
+    if(tr){
+        tr.classList.toggle('cc-tocado', String(p.escrito || '') !== String(p.centro || ''));
+        tr.classList.toggle('cc-sin', String(p.escrito || '').trim() === '');
+    }
+    ccResumenPintar();
+}
+
+function ccGuardar(){
+    const cambios = ccPersonas.filter(function(p){
+        return String(p.escrito || '').trim() !== String(p.centro || '').trim();
+    });
+    if(!cambios.length){ alert('No hay nada que guardar.'); return; }
+
+    /* Borrar un centro que ya estaba se avisa: casi siempre es sin querer. */
+    const borra = cambios.filter(function(p){ return String(p.escrito || '').trim() === ''; }).length;
+    if(borra && !confirm('Vas a dejar ' + borra + ' persona(s) sin centro de costo. ¿Seguir?')) return;
+
+    const btn = document.getElementById('ccGuardar');
+    btn.disabled = true;
+
+    const datos = new FormData();
+    datos.append('accion', 'guardar');
+    datos.append('centros', JSON.stringify(cambios.map(function(p){
+        return {correo: p.correo, centro_costo: String(p.escrito || '').trim(), nombre: p.nombre};
+    })));
+
+    fetch('centros_licencias_ms.php', {method: 'POST', body: datos, credentials: 'same-origin'})
+        .then(function(r){ return r.json(); })
+        .then(function(res){
+            btn.disabled = false;
+            if(!res.ok){ alert(res.error || 'No se pudo guardar.'); return; }
+            ccPersonas.forEach(function(p){
+                p.centro = String(p.escrito || '').trim();
+                p.escrito = p.centro;
+            });
+            ccPintar();
+            alert('Guardado: ' + res.puestos + ' centro(s) puesto(s)'
+                + (res.borrados ? ', ' + res.borrados + ' borrado(s)' : '')
+                + '.\nVuelve a bajar el Excel para verlos en la tabla por centro de costo.');
+        })
+        .catch(function(){
+            btn.disabled = false;
+            alert('No se pudo guardar.');
+        });
+}
+
 function abrirModalLicencias(){
     const m = document.getElementById('modalLicencias');
     if(!m) return;
@@ -3241,9 +3690,18 @@ function abrirModalLicencias(){
     m.setAttribute('aria-hidden','false');
     const per = document.getElementById('licms_periodo');
     if(per && per.value === ''){
-        const hoy = new Date();
-        per.value = hoy.getFullYear() + '-' + String(hoy.getMonth() + 1).padStart(2, '0');
+        /* La factura viene con un mes de desfase: en octubre se paga septiembre. */
+        per.value = mesAnteriorLicencias(new Date().toISOString().slice(0, 7));
     }
+}
+
+/* "2026-10" -> "2026-09"; "2026-01" -> "2025-12". */
+function mesAnteriorLicencias(ym){
+    const m = /^(\d{4})-(\d{2})/.exec(String(ym || ''));
+    if(!m) return '';
+    let anio = Number(m[1]), mes = Number(m[2]) - 1;
+    if(mes < 1){ mes = 12; anio--; }
+    return anio + '-' + String(mes).padStart(2, '0');
 }
 
 function cerrarModalLicencias(){
@@ -3387,18 +3845,26 @@ function armarFacturasLicencias(){
                          factura_fecha: previa.factura_fecha || '', cantidad: enUso, valor_total: previa.valor_total || ''});
             return;
         }
-        /* Se sugieren las licencias EN USO, repartidas segun lo que compro cada
-           proveedor. No se usa la cantidad comprada del tenant porque no es lo que
-           se factura: el tenant dice 126 "sin Teams" compradas y la factura cobra 46. */
-        const totalComprado = nombres.reduce(function(a, n){ return a + provs[n]; }, 0);
-        let repartidas = 0;
-        nombres.forEach(function(nombre, i){
+        /* Se sugiere lo CONTRATADO a cada proveedor, no lo que esta en uso.
+
+           Los proveedores facturan la suscripcion completa, tenga gente detras
+           o no. La prueba esta en el PDF de Cloud SCP, que si declara sus
+           cantidades: 20 Exchange, 6 Power BI Pro, 4 Power BI Premium y 20
+           Microsoft 365 E3 — justo lo que le compramos, y no lo que se usa
+           (Pro 15, Premium 6, E3 30). En la de Claro igual: 10 E3 por $336.420
+           son $33.642 cada uno y 2 Premium por $47.376 son $23.688, numeros
+           redondos solo al dividir por lo contratado.
+
+           Ponerlo al revés no era un detalle: con "Office sin Teams" en 46 en
+           vez de 126, la factura de $737.428 quedaba a $16.031 la licencia en
+           vez de $5.853, y las 80 que se pagan sin usar —$468.208 al mes— no
+           aparecian en ninguna parte del informe. */
+        nombres.forEach(function(nombre){
             const previa = escrito[nombre + '|' + t.id] || {};
-            let cant;
-            if(i === nombres.length - 1) cant = enUso - repartidas;
-            else { cant = Math.round(enUso * (provs[nombre] / totalComprado)); repartidas += cant; }
             nuevas.push({proveedor: nombre, tipo_id: t.id, tipo: t.nombre, factura_numero: previa.factura_numero || '',
-                         factura_fecha: previa.factura_fecha || '', cantidad: Math.max(0, cant), valor_total: previa.valor_total || ''});
+                         factura_fecha: previa.factura_fecha || '',
+                         cantidad: Math.max(0, parseInt(provs[nombre], 10) || 0),
+                         valor_total: previa.valor_total || ''});
         });
     });
 
@@ -3692,23 +4158,242 @@ function conciliarLicencias(){
 }
 
 /* Paso 1: el CSV de usuarios. */
-const licInputUsuarios = document.getElementById('licms_archivo_usuarios');
-if(licInputUsuarios){
-    licInputUsuarios.addEventListener('change', function(){
+/* =========================================================
+   TODOS LOS ARCHIVOS DEL MES, DE UNA VEZ
+
+   Se sueltan juntos y el sistema los reparte. El orden en que se procesan no es
+   el orden en que llegaron: primero el CSV de usuarios, despues el de productos
+   y al final las facturas. Tiene que ser asi porque las filas de la factura se
+   cuelgan de los tipos de licencia que arma el CSV de usuarios, y de que
+   proveedor es cada una lo dice el de productos.
+
+   Las dos partes de la factura de Claro se juntan solas: el PDF trae el numero,
+   la fecha y el total, pero ninguna linea de detalle; el Excel trae las lineas
+   sin fecha. Se cruzan por el numero de factura y se comprueba que el detalle
+   sume lo que dice el documento.
+   ========================================================= */
+
+/* Meter un archivo en un <input type=file> de verdad, para que se suba con el
+   formulario y quede guardado junto al mes. */
+function licPonerEnInput(idInput, archivo){
+    const input = document.getElementById(idInput);
+    if(!input || !archivo || typeof DataTransfer === 'undefined') return false;
+    try {
+        const dt = new DataTransfer();
+        dt.items.add(archivo);
+        input.files = dt.files;
+        return true;
+    } catch(e){
+        return false;   /* navegador viejo: se sube por el paso de abajo */
+    }
+}
+
+function licSoltarFila(nombre, etiqueta, detalle, estado){
+    const cuerpo = document.querySelector('#licSoltarTabla tbody');
+    const tr = document.createElement('tr');
+    const clase = estado === 'bien' ? 'bien' : (estado === 'fuera' ? 'fuera' : 'ojo');
+    tr.innerHTML = '<td>' + escaparStl(nombre) + '</td>'
+                 + '<td><span class="lic-soltar-est ' + clase + '">' + escaparStl(etiqueta) + '</span></td>'
+                 + '<td>' + escaparStl(detalle) + '</td>';
+    cuerpo.appendChild(tr);
+    return tr;
+}
+
+function licSoltarProcesar(lista){
+    const archivos = Array.prototype.slice.call(lista || []);
+    if(!archivos.length) return;
+
+    const caja = document.getElementById('licSoltarCaja');
+    const aviso = document.getElementById('licSoltarAviso');
+    document.querySelector('#licSoltarTabla tbody').innerHTML = '';
+    caja.classList.remove('oculto');
+    aviso.classList.remove('oculto');
+    aviso.textContent = 'Reconociendo ' + archivos.length + ' archivo(s)...';
+
+    /* Paso A: preguntar por cada uno que es. */
+    const preguntas = archivos.map(function(archivo){
+        const envio = new FormData();
+        envio.append('archivo', archivo);
+        envio.append('tipo', 'auto');
+        return fetch('analizar_licencias_ms.php', {method:'POST', body:envio, cache:'no-store'})
+            .then(function(r){ return r.json(); })
+            .then(function(res){ return {archivo: archivo, res: res || {}}; })
+            .catch(function(){ return {archivo: archivo, res: {ok:false, error:'No se pudo leer.'}}; });
+    });
+
+    Promise.all(preguntas).then(function(vistos){
+        const etiquetas = {
+            usuarios:  'CSV de usuarios',
+            productos: 'CSV de productos',
+            factura:   'Factura',
+            centros:   'Centros de costo',
+            export:    'Lo generó el sistema'
+        };
+        const utiles = {usuarios: null, productos: null, facturas: [], centros: null};
+        const problemas = [];
+
+        vistos.forEach(function(v){
+            const nombre = v.archivo.name;
+            if(!v.res.ok){
+                licSoltarFila(nombre, 'No se pudo leer', v.res.error || '', 'ojo');
+                problemas.push(nombre);
+                return;
+            }
+            const que = String(v.res.que || '');
+            if(que === ''){
+                licSoltarFila(nombre, 'No se reconoce', 'Columnas: ' + (v.res.encabezados || []).join(', '), 'ojo');
+                problemas.push(nombre);
+                return;
+            }
+            if(que === 'export'){
+                licSoltarFila(nombre, etiquetas.export, v.res.resumen || '', 'fuera');
+                return;
+            }
+            /* De cada clase se usa uno solo; si vienen dos, gana el primero. */
+            if(que === 'usuarios' || que === 'productos' || que === 'centros'){
+                if(utiles[que]){
+                    licSoltarFila(nombre, etiquetas[que], 'ya venía otro igual: este se deja fuera', 'fuera');
+                    return;
+                }
+                utiles[que] = {archivo: v.archivo, res: v.res};
+            } else if(que === 'factura'){
+                utiles.facturas.push({archivo: v.archivo, res: v.res});
+            }
+            v.fila = licSoltarFila(nombre, etiquetas[que] || que, v.res.resumen || '', 'bien');
+        });
+
+        /* Paso B: juntar las facturas por proveedor. El PDF y el Excel de Claro
+           son la misma factura partida en dos. */
+        const porProveedor = {};
+        utiles.facturas.forEach(function(f){
+            const d = f.res.factura || {};
+            const prov = String(d.proveedor || '').trim() || 'sin reconocer';
+            if(!porProveedor[prov]) porProveedor[prov] = {detalle:null, numero:'', fecha:'', declarado:0, archivos:[]};
+            const g = porProveedor[prov];
+            g.archivos.push(f.archivo.name);
+            if((parseInt(d.lineas,10)||0) > 0 && !g.detalle) g.detalle = f;
+            if(!g.numero && d.numero) g.numero = String(d.numero);
+            if(!g.fecha && d.fecha) g.fecha = String(d.fecha);
+            if((Number(d.total_declarado)||0) > g.declarado) g.declarado = Number(d.total_declarado)||0;
+        });
+
+        /* Paso C: procesarlos en orden. */
+        let cadena = Promise.resolve();
+        const hechos = [];
+
+        if(utiles.usuarios){
+            cadena = cadena.then(function(){
+                licPonerEnInput('licms_archivo_usuarios', utiles.usuarios.archivo);
+                return licLeerUsuarios(utiles.usuarios.archivo);
+            }).then(function(){ hechos.push('usuarios'); });
+        }
+        if(utiles.productos){
+            cadena = cadena.then(function(){
+                licPonerEnInput('licms_archivo_productos', utiles.productos.archivo);
+                return licLeerProductos(utiles.productos.archivo);
+            }).then(function(){ hechos.push('productos'); });
+        }
+
+        const notas = [];
+        Object.keys(porProveedor).forEach(function(prov){
+            const g = porProveedor[prov];
+            if(!g.detalle){
+                notas.push('De ' + prov + ' llegó la factura' + (g.numero ? ' N° ' + g.numero : '')
+                    + ' pero sin el detalle por producto. Falta el archivo del desglose: sin él no se sabe cuánto es de cada licencia.');
+                return;
+            }
+            cadena = cadena.then(function(){
+                return licLeerFactura(g.detalle.archivo, prov === 'sin reconocer' ? '' : prov);
+            }).then(function(){
+                /* El numero y la fecha pueden venir del otro archivo del mismo
+                   proveedor: se completan las filas que quedaron en blanco. */
+                licEstado.facturas.forEach(function(fila){
+                    if(fila.proveedor !== prov) return;
+                    if(!fila.factura_numero && g.numero) fila.factura_numero = g.numero;
+                    if(!fila.factura_fecha && g.fecha) fila.factura_fecha = g.fecha;
+                });
+                pintarFacturasLicencias();
+                conciliarLicencias();
+
+                /* Que el detalle sume lo que dice el documento. */
+                const suma = Number((g.detalle.res.factura || {}).total_lineas) || 0;
+                if(g.declarado > 0 && suma > 0){
+                    notas.push(Math.abs(suma - g.declarado) <= 2
+                        ? prov + ': el desglose suma ' + pesosStl(suma) + ' y la factura dice lo mismo — cuadra.'
+                        : prov + ': OJO, el desglose suma ' + pesosStl(suma) + ' pero la factura dice '
+                          + pesosStl(g.declarado) + '. Revísalo antes de guardar.');
+                }
+                hechos.push('factura de ' + prov);
+            });
+        });
+
+        if(utiles.centros){
+            cadena = cadena.then(function(){
+                const filas = utiles.centros.res.centros || [];
+                setValCompra('licms_centros', JSON.stringify(filas));
+                if(filas.length) hechos.push(filas.length + ' centros de costo');
+                else notas.push('La planilla de centros de costo no se pudo usar: no se encontró la columna del correo o la del centro.');
+            });
+        }
+
+        /* Paso D: el mes que se paga, sacado de la fecha de la factura: un mes
+           antes, porque la de octubre paga septiembre. Si se eligió a mano, se respeta. */
+        cadena = cadena.then(function(){
+            const campoPer = document.getElementById('licms_periodo');
+            if(campoPer && campoPer.dataset.tocado !== '1'){
+                let fecha = '';
+                Object.keys(porProveedor).forEach(function(p){ if(!fecha && porProveedor[p].fecha) fecha = porProveedor[p].fecha; });
+                if(/^\d{4}-\d{2}/.test(fecha)) campoPer.value = mesAnteriorLicencias(fecha.slice(0, 7));
+            }
+        });
+
+        cadena.then(function(){
+            const partes = [];
+            if(hechos.length) partes.push('Cargado: ' + hechos.join(', ') + '.');
+            if(!utiles.usuarios) partes.push('Falta el CSV de usuarios: sin él no se puede guardar el mes.');
+            if(!utiles.productos) partes.push('Falta el CSV de productos: sin él no se sabe de qué proveedor es cada licencia.');
+            if(problemas.length) partes.push('No se pudo con: ' + problemas.join(', ') + '.');
+            aviso.textContent = partes.concat(notas).join('  ');
+        });
+    });
+}
+
+/* El recuadro: se puede arrastrar encima o apretar el boton. */
+(function(){
+    const zona = document.getElementById('licSoltar');
+    const input = document.getElementById('licSoltarInput');
+    if(!zona || !input) return;
+
+    input.addEventListener('change', function(){
+        licSoltarProcesar(this.files);
+        this.value = '';   /* para poder volver a soltar los mismos */
+    });
+
+    ['dragenter','dragover'].forEach(function(ev){
+        zona.addEventListener(ev, function(e){ e.preventDefault(); zona.classList.add('encima'); });
+    });
+    ['dragleave','drop'].forEach(function(ev){
+        zona.addEventListener(ev, function(e){ e.preventDefault(); zona.classList.remove('encima'); });
+    });
+    zona.addEventListener('drop', function(e){
+        if(e.dataTransfer && e.dataTransfer.files) licSoltarProcesar(e.dataTransfer.files);
+    });
+})();
+/* Devuelve una promesa para poder encadenarla con los otros pasos. */
+function licLeerUsuarios(archivo){
         const hint = document.getElementById('licHintUsuarios');
-        const archivo = this.files && this.files[0];
         if(!archivo){
             licEstado.lineas = [];
             bloqueoCamposLicencias(true);
             conciliarLicencias();
-            return;
+            return Promise.resolve();
         }
         hint.textContent = 'Leyendo el CSV de usuarios...';
         const envio = new FormData();
         envio.append('archivo', archivo);
         envio.append('tipo', 'usuarios');
 
-        fetch('analizar_licencias_ms.php', {method: 'POST', body: envio, cache: 'no-store'})
+        return fetch('analizar_licencias_ms.php', {method: 'POST', body: envio, cache: 'no-store'})
             .then(function(r){ return r.json(); })
             .then(function(res){
                 if(!res || !res.ok){
@@ -3749,23 +4434,25 @@ if(licInputUsuarios){
                 bloqueoCamposLicencias(true);
                 conciliarLicencias();
             });
+}
+const licInputUsuarios = document.getElementById('licms_archivo_usuarios');
+if(licInputUsuarios){
+    licInputUsuarios.addEventListener('change', function(){
+        licLeerUsuarios(this.files && this.files[0]);
     });
 }
 
 /* Paso 2: el CSV de productos, que dice quién vende qué. */
-const licInputProductos = document.getElementById('licms_archivo_productos');
-if(licInputProductos){
-    licInputProductos.addEventListener('change', function(){
+function licLeerProductos(archivo){
         const hint = document.getElementById('licHintProductos');
-        const archivo = this.files && this.files[0];
-        if(!archivo) return;
+        if(!archivo) return Promise.resolve();
 
         hint.textContent = 'Leyendo el CSV de productos...';
         const envio = new FormData();
         envio.append('archivo', archivo);
         envio.append('tipo', 'productos');
 
-        fetch('analizar_licencias_ms.php', {method: 'POST', body: envio, cache: 'no-store'})
+        return fetch('analizar_licencias_ms.php', {method: 'POST', body: envio, cache: 'no-store'})
             .then(function(r){ return r.json(); })
             .then(function(res){
                 if(!res || !res.ok){
@@ -3785,19 +4472,24 @@ if(licInputProductos){
             .catch(function(){
                 hint.textContent = 'No se pudo analizar el CSV de productos.';
             });
+}
+const licInputProductos = document.getElementById('licms_archivo_productos');
+if(licInputProductos){
+    licInputProductos.addEventListener('change', function(){
+        licLeerProductos(this.files && this.files[0]);
     });
 }
 
 /* Paso 4: el detalle que manda el proveedor, para no escribir los montos. */
-const licInputFactura = document.getElementById('licArchivoFactura');
-if(licInputFactura){
-    licInputFactura.addEventListener('change', function(){
+/* El segundo argumento sirve para el recuadro de arriba: cuando ya se sabe de
+   quien es la factura —porque lo dijo su PDF— no hay que volver a adivinarlo. */
+function licLeerFactura(archivo, proveedorSabido){
         const hint = document.getElementById('licHintFacturas');
-        const archivo = this.files && this.files[0];
-        if(!archivo) return;
+        if(!archivo) return Promise.resolve();
         /* Ya no se exige elegirlo antes: si viene en blanco, el propio documento
            dice de quién es (por el RUT o el nombre del emisor) y queda elegido. */
-        let proveedor = (document.getElementById('licFacturaProveedor') || {}).value || '';
+        let proveedor = String(proveedorSabido || '').trim()
+                     || (document.getElementById('licFacturaProveedor') || {}).value || '';
 
         hint.textContent = proveedor !== '' ? 'Leyendo el detalle de ' + proveedor + '...' : 'Leyendo la factura...';
         const envio = new FormData();
@@ -3805,7 +4497,7 @@ if(licInputFactura){
         envio.append('tipo', 'factura');
         envio.append('proveedor', proveedor);
 
-        fetch('analizar_licencias_ms.php', {method: 'POST', body: envio, cache: 'no-store'})
+        return fetch('analizar_licencias_ms.php', {method: 'POST', body: envio, cache: 'no-store'})
             .then(function(r){ return r.json(); })
             .then(function(res){
                 if(!res || !res.ok){
@@ -3886,6 +4578,11 @@ if(licInputFactura){
             .catch(function(){
                 hint.textContent = 'No se pudo leer el archivo. Escribe los montos a mano.';
             });
+}
+const licInputFactura = document.getElementById('licArchivoFactura');
+if(licInputFactura){
+    licInputFactura.addEventListener('change', function(){
+        licLeerFactura(this.files && this.files[0], '');
     });
 }
 
@@ -4062,6 +4759,106 @@ function cerrarAgregarFacturaLic(){
     caja.setAttribute('aria-hidden', 'true');
 }
 
+/* =========================================================
+   EL CSV DE PRODUCTOS DE UN MES YA GUARDADO
+
+   Lo lee el mismo analizador que la carga del mes (tipo=productos), se muestra
+   lo que reconocio para revisarlo, y al guardar reemplaza las suscripciones de
+   ese mes. Sin este archivo el reparto no sabe cuantas licencias compro cada
+   proveedor: si la factura tampoco trae la cantidad —la de Claro no la trae—
+   la plata de las licencias que nadie usa se le carga a quien si las usa.
+   ========================================================= */
+function abrirAgregarProductosLic(idPeriodo, periodo, yaTiene){
+    const caja = document.getElementById('modalAgregarProductosLic');
+    if(!caja) return;
+
+    document.getElementById('prLicPeriodoId').value = idPeriodo;
+    document.getElementById('subAgregarProductosLic').textContent = yaTiene
+        ? 'Mes ' + periodo + ' — ya tiene uno cargado: el nuevo lo reemplaza.'
+        : 'Mes ' + periodo + ' — falta este archivo, y sin el no se sabe de quien es cada licencia.';
+
+    /* Todo en blanco: la ventana se reusa para cualquier mes. */
+    document.getElementById('prLicArchivo').value = '';
+    document.getElementById('prLicSusc').value = '[]';
+    document.getElementById('prLicResumen').style.display = 'none';
+    document.getElementById('prLicFilas').innerHTML = '';
+    document.getElementById('prLicTotales').textContent = '';
+    document.getElementById('prLicGuardar').disabled = true;
+    document.getElementById('prLicHint').textContent =
+        'En el portal de Microsoft: Facturacion \u2192 Productos \u2192 Exportar.';
+
+    caja.classList.add('open');
+    caja.setAttribute('aria-hidden', 'false');
+}
+
+function cerrarAgregarProductosLic(){
+    const caja = document.getElementById('modalAgregarProductosLic');
+    if(!caja) return;
+    caja.classList.remove('open');
+    caja.setAttribute('aria-hidden', 'true');
+}
+
+document.getElementById('prLicArchivo')?.addEventListener('change', function(){
+    const archivo = this.files && this.files[0];
+    const hint = document.getElementById('prLicHint');
+    const guardar = document.getElementById('prLicGuardar');
+    guardar.disabled = true;
+    if(!archivo) return;
+
+    hint.textContent = 'Leyendo el archivo...';
+    const envio = new FormData();
+    envio.append('archivo', archivo);
+    envio.append('tipo', 'productos');
+
+    fetch('analizar_licencias_ms.php', {method: 'POST', body: envio, cache: 'no-store'})
+        .then(function(r){ return r.json(); })
+        .then(function(res){
+            if(!res || !res.ok){
+                hint.textContent = (res && res.error) ? res.error : 'No se pudo leer el archivo.';
+                return;
+            }
+            const susc = res.suscripciones || [];
+            if(!susc.length){
+                hint.textContent = 'El archivo no trae suscripciones. Revisa que sea el CSV de productos del tenant.';
+                return;
+            }
+            document.getElementById('prLicSusc').value = JSON.stringify(susc);
+
+            /* Una fila por tipo, con quien lo vende: es lo que hay que revisar. */
+            const cuerpo = document.getElementById('prLicFilas');
+            cuerpo.innerHTML = '';
+            let totalCompradas = 0;
+            (res.por_tipo || []).forEach(function(t){
+                const provs = (t.proveedores || []);
+                const suma = provs.reduce(function(a, p){ return a + (parseInt(p.compradas, 10) || 0); }, 0);
+                totalCompradas += suma;
+                const tr = document.createElement('tr');
+                tr.innerHTML = '<td>' + escaparStl(t.tipo || '—') + (t.facturable ? '' : ' <span class="stl-hint">(gratis)</span>') + '</td>'
+                             + '<td>' + escaparStl(provs.map(function(p){
+                                   return p.proveedor + ' ' + (parseInt(p.compradas, 10) || 0);
+                               }).join(' · ')) + '</td>'
+                             + '<td style="text-align:right">' + suma + '</td>'
+                             + '<td style="text-align:right">' + (parseInt(t.asignadas, 10) || 0) + '</td>';
+                cuerpo.appendChild(tr);
+            });
+            document.getElementById('prLicResumen').style.display = '';
+
+            let aviso = susc.length + ' suscripcion(es), ' + totalCompradas + ' licencias compradas en total.';
+            const perfiles = res.perfiles || [];
+            const sinNombre = perfiles.filter(function(p){ return !p.proveedor; });
+            if(sinNombre.length){
+                aviso += '  ·  OJO: ' + sinNombre.length + ' perfil(es) de facturacion sin proveedor conocido.';
+            }
+            if((res.sin_tipo || []).length){
+                aviso += '  ·  ' + res.sin_tipo.length + ' producto(s) que el sistema no reconoce.';
+            }
+            document.getElementById('prLicTotales').textContent = aviso;
+
+            hint.textContent = 'Leido: ' + susc.length + ' suscripcion(es).';
+            guardar.disabled = false;
+        })
+        .catch(function(){ hint.textContent = 'No se pudo leer el archivo.'; });
+});
 /* Se eligió el archivo: se lee y se muestra lo que trae. */
 document.getElementById('fcLicArchivo')?.addEventListener('change', function(){
     const archivo = this.files && this.files[0];
@@ -4083,13 +4880,20 @@ document.getElementById('fcLicArchivo')?.addEventListener('change', function(){
                 hint.textContent = (res && res.error) ? res.error : 'No se pudo leer la factura.';
                 return;
             }
+            /* Lo que se leyó se deja escrito en los campos, que quedan a la vista
+               para revisarlo o corregirlo. Que el documento no diga el proveedor
+               ya no tranca nada: se elige a mano. */
             const prov = String(res.proveedor || '').trim();
-            if(prov === ''){
-                hint.textContent = 'No se pudo saber de qué proveedor es la factura. Revisa que sea el documento del proveedor.';
-                return;
+            const selProv = document.getElementById('fcLicProveedor');
+            if(prov !== ''){
+                const existe = Array.from(selProv.options).some(function(o){ return o.value === prov; });
+                if(!existe){
+                    const op = document.createElement('option');
+                    op.value = prov; op.textContent = prov;
+                    selProv.appendChild(op);
+                }
+                selProv.value = prov;
             }
-
-            document.getElementById('fcLicProveedor').value = prov;
             document.getElementById('fcLicNumero').value = String(res.factura_numero || '');
             document.getElementById('fcLicFecha').value = String(res.factura_fecha || '');
             document.getElementById('fcLicLineas').value = JSON.stringify(res.lineas || []);
@@ -4117,16 +4921,29 @@ document.getElementById('fcLicArchivo')?.addEventListener('change', function(){
             }
             document.getElementById('fcLicTotales').textContent = aviso;
 
-            hint.textContent = 'Factura de ' + prov
-                + (res.factura_numero ? ' N° ' + res.factura_numero : '')
-                + (res.factura_fecha ? ' del ' + res.factura_fecha : '')
-                + '  ·  ' + (res.lineas || []).length + ' línea(s) reconocida(s).';
+            hint.textContent = (prov !== '' ? 'Factura de ' + prov : 'No dice de quién es: elígelo abajo')
+                + (res.factura_numero ? '  ·  N° ' + res.factura_numero : '  ·  sin número: escríbelo')
+                + (res.factura_fecha ? '  ·  del ' + res.factura_fecha : '')
+                + '  ·  ' + (res.lineas || []).length + ' línea(s) reconocida(s)'
+                + ((res.ignoradas || []).length ? ', ' + res.ignoradas.length + ' que no son licencias.' : '.');
 
-            /* Solo se deja guardar si de verdad hay líneas. */
-            guardar.disabled = !(res.lineas && res.lineas.length);
+            /* Hacen falta las dos cosas: líneas y proveedor. */
+            fcLicRevisarGuardar();
         })
         .catch(function(){ hint.textContent = 'No se pudo leer la factura.'; });
 });
+
+/* Guardar necesita las dos cosas: que se hayan reconocido lineas y que se sepa
+   de quien es la factura. El proveedor puede venir del documento o elegirse. */
+function fcLicRevisarGuardar(){
+    const guardar = document.getElementById('fcLicGuardar');
+    if(!guardar) return;
+    let lineas = [];
+    try { lineas = JSON.parse(document.getElementById('fcLicLineas').value || '[]'); } catch(e){ lineas = []; }
+    const prov = String(document.getElementById('fcLicProveedor').value || '').trim();
+    guardar.disabled = !(lineas.length && prov !== '');
+}
+document.getElementById('fcLicProveedor')?.addEventListener('change', fcLicRevisarGuardar);
 
 document.getElementById('formAgregarFacturaLic')?.addEventListener('submit', function(e){
     const prov = document.getElementById('fcLicProveedor').value;

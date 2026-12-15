@@ -249,6 +249,107 @@ function leerXlsxContadores($path) {
     return $rows;
 }
 
+/*
+   EL DETALLE DE DIMACOFI EN PDF
+
+   Se pasa a texto con pdftotext en modo "-table", que es el que deja cada
+   maquina en una sola linea:
+
+     1966579  G987X640927  MP 501  0  31/08/2026  452692  30/09/2026  456900  Copias B/N  0  4208  4208  .0113  44183  STA ROSA...
+     HH       serie        modelo  cargo  fecha ant. lect. ant.  fecha act. LECT. ACTUAL  tipo  credito reales FACTURADAS tarifa MONTO direccion
+
+   La fecha actual a veces viene en blanco, asi que no se cuenta por posicion:
+   la lectura actual es el ultimo numero ANTES de "Copias B/N", y despues de ese
+   rotulo vienen siempre credito, copias reales, copias facturadas, tarifa y
+   monto, en ese orden.
+
+   Devuelve las mismas filas que leerCsvContadores (encabezado y datos), con
+   los nombres de columna que ya reconoce la carga. En $resumen deja lo que el
+   PDF dice de si mismo —numero de factura, totales— para comprobar la lectura.
+*/
+function textoPdfContadores(string $ruta, string $modo = '-table'): string {
+    if (!function_exists('exec')) return '';
+    foreach (['pdftotext', 'C:\\Program Files\\Git\\mingw64\\bin\\pdftotext.exe', 'C:\\xampp\\pdftotext.exe'] as $bin) {
+        if (strpos($bin, ':') !== false && !is_file($bin)) continue;
+        $exe = (strpos($bin, ' ') !== false) ? '"' . $bin . '"' : $bin;
+        $lineas = [];
+        $codigo = 1;
+        @exec($exe . ' ' . $modo . ' -enc UTF-8 ' . escapeshellarg($ruta) . ' - 2>&1', $lineas, $codigo);
+        if ($codigo !== 0) continue;
+        return implode("\n", $lineas);
+    }
+    return '';
+}
+
+function leerPdfContadores($path, &$resumen = null) {
+    $resumen = [
+        'factura' => '', 'tipo_cambio' => null, 'cantidad_hh' => null,
+        'copias_doc' => null, 'monto_doc' => null,
+        'maquinas' => 0, 'copias' => 0, 'monto' => 0, 'color' => 0,
+    ];
+
+    $texto = textoPdfContadores($path, '-table');
+    if (trim($texto) === '') return [];
+
+    /* Lo que el documento dice de si mismo, del encabezado y de TOTALES. */
+    if (preg_match('/Numero\s+Factura:\s*(\d+)/iu', $texto, $m)) $resumen['factura'] = $m[1];
+    if (preg_match('/Tipo\s+Cambio:\s*([\d.,]+)/iu', $texto, $m)) $resumen['tipo_cambio'] = (float)str_replace(',', '.', $m[1]);
+    if (preg_match('/Cantidad\s+HH:\s*(\d+)/iu', $texto, $m)) $resumen['cantidad_hh'] = (int)$m[1];
+    if (preg_match('/Copias\s+Fact\.\s*BN:\s*([\d.]+)/iu', $texto, $m)) $resumen['copias_doc'] = (int)str_replace('.', '', $m[1]);
+    /* El monto de TOTALES es la suma de las filas; el del encabezado ("Monto
+       Pesos") se calcula sobre el total de copias y puede diferir en un peso
+       por redondeo. Se prefiere el de TOTALES. */
+    if (preg_match('/TOTALES.*?Copias\s+B\/N\s+([\d.]+)\s+([\d.]+)/isu', $texto, $m)) {
+        $resumen['monto_doc'] = (int)str_replace('.', '', $m[2]);
+    } elseif (preg_match('/Monto\s+Pesos:\s*([\d.]+)/iu', $texto, $m)) {
+        $resumen['monto_doc'] = (int)str_replace('.', '', $m[1]);
+    }
+
+    $filas = [['HH', 'Lectura Actual BN', 'Copias BN', 'Valor Pesos BN', 'Tipo Cambio', 'Tarifa BN']];
+
+    foreach (preg_split('/\r?\n/', $texto) as $linea) {
+        /* Las de color se cuentan para avisar: la carga es solo de blanco y negro. */
+        if (preg_match('/^\s*\d{6,8}\s+\S+.*\bCopias\s+Color\b/iu', $linea)) { $resumen['color']++; continue; }
+        if (!preg_match('/^\s*(\d{6,8})\s+(\S+)\s+(.*?)\s+Copias\s+B\/N\s+(.*)$/iu', $linea, $m)) continue;
+
+        $hh = $m[1];
+        $antes = $m[3];
+        $despues = $m[4];
+
+        /* La lectura actual: el ultimo numero entero antes de "Copias B/N" (las
+           fechas tienen barras y no cuentan). */
+        preg_match_all('/(?<![\d\/.])(\d+)(?![\d\/.])/', $antes, $nAntes);
+        if (!$nAntes[1]) continue;
+        $lectura = end($nAntes[1]);
+
+        /* Despues del rotulo: credito, copias reales, copias facturadas, tarifa
+           (la unica con decimales) y monto. Lo que sigue es la direccion. */
+        preg_match_all('/(?<![\w\/])(\d*\.\d+|\d+)(?![\w\/])/', $despues, $nDespues);
+        $v = $nDespues[1];
+        $iTarifa = null;
+        foreach ($v as $i => $x) { if (strpos($x, '.') !== false) { $iTarifa = $i; break; } }
+        if ($iTarifa === null || $iTarifa < 3 || !isset($v[$iTarifa + 1])) continue;
+
+        $facturadas = (int)$v[$iTarifa - 1];
+        $tarifa = (float)$v[$iTarifa];
+        $monto = (int)$v[$iTarifa + 1];
+
+        $filas[] = [
+            $hh,
+            $lectura,
+            (string)$facturadas,
+            (string)$monto,
+            $resumen['tipo_cambio'] !== null ? (string)$resumen['tipo_cambio'] : '',
+            (string)$tarifa,
+        ];
+        $resumen['maquinas']++;
+        $resumen['copias'] += $facturadas;
+        $resumen['monto'] += $monto;
+    }
+
+    return count($filas) > 1 ? $filas : [];
+}
+
 function buscarIndiceColumna($headers, $aliases) {
     $headersNorm = array_map('normalizarHeaderContador', $headers);
     foreach ($headersNorm as $idx => $h) {
@@ -357,9 +458,13 @@ $detalle_carga = [];
    el resultado, para poder comprobarlo contra la factura. */
 $columnas_reconocidas = [];
 
-$mes_actual_str = isset($_GET['mes']) ? str_pad((string)intval($_GET['mes']), 2, '0', STR_PAD_LEFT) : date('m');
+/* Sin mes elegido se abre en el último mes que tiene contadores cargados: el mes
+   en curso todavía no los tiene y se vería todo "sin lectura". */
+$ultimoCargadoInicio = (!isset($_GET['mes']) && !isset($_GET['anio'])) ? ultimoPeriodoCargadoContadores($pdo) : null;
+$mes_actual_str = isset($_GET['mes']) ? str_pad((string)intval($_GET['mes']), 2, '0', STR_PAD_LEFT)
+                : ($ultimoCargadoInicio ? str_pad((string)$ultimoCargadoInicio['mes'], 2, '0', STR_PAD_LEFT) : date('m'));
 if (!isset($meses[$mes_actual_str])) $mes_actual_str = date('m');
-$anio_actual = isset($_GET['anio']) ? intval($_GET['anio']) : intval(date('Y'));
+$anio_actual = isset($_GET['anio']) ? intval($_GET['anio']) : ($ultimoCargadoInicio ? $ultimoCargadoInicio['anio'] : intval(date('Y')));
 $hh_filtro = isset($_GET['hh']) ? trim($_GET['hh']) : '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'subir_contadores') {
@@ -381,9 +486,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'subir
             $rows = leerCsvContadores($tmp);
         } elseif ($ext === 'xlsx') {
             $rows = leerXlsxContadores($tmp);
+        } elseif ($ext === 'pdf') {
+            /* El detalle de Dimacofi en PDF: se convierte a las mismas columnas
+               que el Excel, y de ahi en adelante la carga es la misma. */
+            $rows = leerPdfContadores($tmp, $resumenPdf);
+            if (!$rows) {
+                $mensaje_carga = 'No pude leer las máquinas del PDF. Revisa que sea el detalle de la factura de Dimacofi (el que trae HH, lectura actual, copias y monto).';
+                $tipo_mensaje = 'bad';
+            }
         } else {
             $rows = [];
-            $mensaje_carga = 'Formato no permitido. Usa CSV o XLSX.';
+            $mensaje_carga = 'Formato no permitido. Usa CSV, XLSX o el PDF de Dimacofi.';
             $tipo_mensaje = 'bad';
         }
 
@@ -566,6 +679,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['accion'] ?? '') === 'subir
                     } else {
                         $mensaje_carga .= ' El archivo no traía columna de valor, así que el costo no se tocó. '
                                         . 'Si subes la prefactura de Dimacofi, se carga solo.';
+                    }
+
+                    /* Si vino en PDF, lo leido se compara con los totales que trae el
+                       mismo documento: es la unica forma de saber que se leyo bien. */
+                    if (!empty($resumenPdf) && $resumenPdf['maquinas'] > 0) {
+                        $calzaCopias = $resumenPdf['copias_doc'] === null || $resumenPdf['copias_doc'] === $resumenPdf['copias'];
+                        $calzaMonto  = $resumenPdf['monto_doc'] === null || abs($resumenPdf['monto_doc'] - $resumenPdf['monto']) <= 1;
+                        $calzaHH     = $resumenPdf['cantidad_hh'] === null || $resumenPdf['cantidad_hh'] === $resumenPdf['maquinas'];
+                        $mensaje_carga .= ' PDF de Dimacofi' . ($resumenPdf['factura'] !== '' ? ' (factura ' . $resumenPdf['factura'] . ')' : '')
+                            . ': ' . $resumenPdf['maquinas'] . ' máquinas, ' . number_format($resumenPdf['copias'], 0, ',', '.') . ' copias, $'
+                            . number_format($resumenPdf['monto'], 0, ',', '.') . '.';
+                        if ($calzaCopias && $calzaMonto && $calzaHH) {
+                            $mensaje_carga .= ' Calza con los totales del documento.';
+                        } else {
+                            $tipo_mensaje = 'warn';
+                            $mensaje_carga .= ' OJO, NO calza con lo que dice el documento:'
+                                . (!$calzaHH ? ' trae ' . $resumenPdf['cantidad_hh'] . ' HH;' : '')
+                                . (!$calzaCopias ? ' dice ' . number_format($resumenPdf['copias_doc'], 0, ',', '.') . ' copias;' : '')
+                                . (!$calzaMonto ? ' dice $' . number_format($resumenPdf['monto_doc'], 0, ',', '.') . ';' : '')
+                                . ' revisa el detalle antes de sacar el comprobante.';
+                        }
+                        if ($resumenPdf['color'] > 0) {
+                            $mensaje_carga .= ' El PDF trae ' . $resumenPdf['color'] . ' línea(s) de copias color, que esta carga no toma.';
+                        }
                     }
 
                     if ($valores_del_mes) {
@@ -955,9 +1092,18 @@ if (isset($_GET['comprobante'])) {
         th.sub{background:#3c3c3c;font-size:10px;}
         td{border:1px solid #ccc;padding:5px;}
         td.num{text-align:right;font-weight:700;mso-number-format:"\\#\\,\\#\\#0";}
+        /* El de arriba deja los numeros sin decimales, que es lo que se quiere
+           para copias y pesos. Donde los decimales SON el dato —el recuadro de
+           valores del periodo— el formato va escrito en la propia celda: Excel
+           lee el CSS de forma muy basica y no respeta una regla de dos clases. */
         td.branch{font-weight:900;}
         td.loc{color:#555;}
         tr.total td{background:#fff8df;font-weight:900;border-top:2px solid #111;}
+        /* El IVA va mas apagado y el total con IVA destacado: ese es el numero
+           que hay que comparar contra la factura. */
+        tr.total-iva td { font-weight: 700; background: #fffdf3; color: #6b5a20; }
+        tr.total-con-iva td { font-weight: 900; background: #fff7d6; border-bottom: 2px solid #111; }
+        .nota-cuadre { margin: 6px 0 18px; font-size: 11px; color: #444; line-height: 1.5; }
         .titulo{font-size:17px;font-weight:900;margin:0 0 4px;}
         .sub-titulo{font-size:14px;font-weight:900;margin:18px 0 6px;}
         .meta{font-size:11px;color:#444;margin:0 0 16px;}
@@ -984,9 +1130,11 @@ if (isset($_GET['comprobante'])) {
             $vp = leerValoresPeriodo($pdo, $p['mes_int'], $p['anio']);
             echo '<tr><td class="branch">' . h($p['label']) . '</td>';
             if ($vp) {
-                echo '<td class="num">' . ($vp['tipo_cambio'] !== null ? number_format((float)$vp['tipo_cambio'], 2, ',', '.') : '-') . '</td>';
-                echo '<td class="num">' . ($vp['tarifa_uf'] !== null ? rtrim(rtrim(number_format((float)$vp['tarifa_uf'], 6, ',', '.'), '0'), ',') : '-') . '</td>';
-                echo '<td class="num">' . ($vp['valor_hoja'] !== null ? number_format((float)$vp['valor_hoja'], 2, ',', '.') : '-') . '</td>';
+                /* Con la clase num a secas Excel los redondea al entero y la tarifa
+                   UF sale como 0, que se lee como si no hubiera tarifa. */
+                echo '<td class="num" style="mso-number-format:\#\,\#\#0\.00">' . ($vp['tipo_cambio'] !== null ? number_format((float)$vp['tipo_cambio'], 2, ',', '.') : '-') . '</td>';
+                echo '<td class="num" style="mso-number-format:\#\,\#\#0\.0000">' . ($vp['tarifa_uf'] !== null ? rtrim(rtrim(number_format((float)$vp['tarifa_uf'], 6, ',', '.'), '0'), ',') : '-') . '</td>';
+                echo '<td class="num" style="mso-number-format:\#\,\#\#0\.00">' . ($vp['valor_hoja'] !== null ? number_format((float)$vp['valor_hoja'], 2, ',', '.') : '-') . '</td>';
             } else {
                 echo '<td class="num sin">-</td><td class="num sin">-</td><td class="num sin">-</td>';
             }
@@ -1034,7 +1182,61 @@ if (isset($_GET['comprobante'])) {
         $difTotal = ($totalCopias[$mesFin['key']] ?? 0) - ($totalCopias[$mesAnterior['key']] ?? 0);
         echo '<td class="num">' . ($difTotal > 0 ? '+' : '') . number_format($difTotal, 0, ',', '.') . '</td>';
     }
-    echo '</tr></tbody></table>';
+    echo '</tr>';
+
+    /*
+       EL IVA Y EL TOTAL, PARA QUE CUADRE CONTRA LA FACTURA
+
+       El costo que dan los contadores es neto. La factura de Dimacofi muestra
+       abajo "Total Neto", "IVA 19%" y "Total", y quien recibe esto compara
+       contra el ultimo. Estas dos lineas cierran esa cuenta sin tener que
+       sacarla con calculadora.
+
+       El IVA se calcula sobre el neto de cada mes y se redondea como lo hace
+       el SII: al peso. Si un mes no tiene costos cargados, queda en blanco en
+       vez de mostrar un cero que no significa nada.
+    */
+    $columnasAntesDeLosMeses = 2;
+    $ivaPorMes = [];
+    foreach ($periodosComp as $p) {
+        $netoMes = (int)($totalCosto[$p['key']] ?? 0);
+        $ivaPorMes[$p['key']] = $netoMes > 0 ? (int)round($netoMes * 0.19) : 0;
+    }
+
+    /* IVA */
+    echo '<tr class="total-iva"><td colspan="' . $columnasAntesDeLosMeses . '">IVA 19%</td>';
+    foreach ($periodosComp as $p) {
+        $iva = $ivaPorMes[$p['key']] ?? 0;
+        echo '<td class="num"></td>';
+        echo '<td class="num">' . ($iva > 0 ? number_format($iva, 0, ',', '.') : '-') . '</td>';
+    }
+    if ($mesAnterior) echo '<td></td>';
+    echo '</tr>';
+
+    /* Total con IVA: este es el numero que dice la factura. */
+    echo '<tr class="total-con-iva"><td colspan="' . $columnasAntesDeLosMeses . '">Total con IVA</td>';
+    foreach ($periodosComp as $p) {
+        $netoMes = (int)($totalCosto[$p['key']] ?? 0);
+        $conIva = $netoMes + ($ivaPorMes[$p['key']] ?? 0);
+        echo '<td class="num"></td>';
+        echo '<td class="num">' . ($conIva > 0 ? number_format($conIva, 0, ',', '.') : '-') . '</td>';
+    }
+    if ($mesAnterior) echo '<td></td>';
+    echo '</tr>';
+
+    echo '</tbody></table>';
+
+    /* Se dice en palabras contra qué línea de la factura se compara cada cosa:
+       quien recibe esto no tiene por qué saberlo de memoria. */
+    $netoFin = (int)($totalCosto[$mesFin['key']] ?? 0);
+    if ($netoFin > 0) {
+        $ivaFin = (int)round($netoFin * 0.19);
+        echo '<p class="nota-cuadre">Para cuadrar con la factura de ' . h($mesFin['label']) . ': '
+           . '<b>Total Neto ' . number_format($netoFin, 0, ',', '.') . '</b>, '
+           . 'IVA 19% ' . number_format($ivaFin, 0, ',', '.') . ', '
+           . '<b>Total ' . number_format($netoFin + $ivaFin, 0, ',', '.') . '</b>. '
+           . 'El detalle de m&aacute;s abajo est&aacute; en neto, que es el costo de las copias sin impuesto.</p>';
+    }
 
     /* ---------- 2. DETALLE POR IMPRESORA ---------- */
     echo '<div class="sub-titulo">2. Detalle por impresora</div>';
@@ -1323,6 +1525,7 @@ $mes_sugerido_str = str_pad((string)$mes_sugerido, 2, '0', STR_PAD_LEFT);
         .tc-topbar{min-height:78px;background:#fff;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:18px 32px;gap:16px;flex:0 0 auto;box-shadow:0 2px 12px rgba(15,23,42,.04);}
         .tc-title{margin:0;font-size:24px;line-height:1.1;font-weight:900;color:var(--text);}.tc-subtitle{margin-top:5px;font-size:13px;color:var(--muted);font-weight:700;}
         .top-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end;}.tc-btn{border:0;border-radius:999px;min-height:42px;padding:0 18px;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;font-size:12px;font-weight:900;text-transform:uppercase;cursor:pointer;white-space:nowrap;}.tc-btn:hover{filter:brightness(.96);transform:translateY(-1px);} .tc-btn-dark{background:#111827;color:#fff;box-shadow:0 8px 18px rgba(17,24,39,.14);} .tc-btn-yellow{background:var(--yellow);color:#111827;} .tc-btn-light{background:#f3f4f6;color:#111827;border:1px solid var(--border);} .tc-btn-green{background:var(--green);color:#fff;}
+        .tc-plantilla{display:inline-flex;align-items:center;gap:6px;margin-top:7px;font-size:11.5px;font-weight:800;color:#4b5563;text-decoration:underline}.tc-plantilla:hover{color:#111827}.top-live-export[hidden],#btnDescargarTiempoReal[hidden]{display:none!important}
         .top-live-export{height:42px;min-width:280px;border:1px solid var(--border);border-radius:999px;background:#f9fafb;display:grid;grid-template-columns:1fr;align-content:center;padding:6px 14px;gap:4px;}.top-live-label{display:flex;justify-content:space-between;gap:10px;font-size:10px;font-weight:900;text-transform:uppercase;color:#4b5563;line-height:1;}.top-live-label b{color:#111827}.top-live-bar{height:7px;border-radius:999px;background:#e5e7eb;overflow:hidden;}.top-live-bar span{display:block;width:0;height:100%;background:linear-gradient(90deg,var(--yellow),#ff8c00);transition:width .18s ease;}
         .tc-page{height:calc(100vh - 78px);overflow:auto;padding:24px 32px 46px;max-width:1580px;margin:0 auto;width:100%;}
         .tc-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:20px;}.tc-metric{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;display:flex;gap:14px;align-items:center;box-shadow:0 8px 24px rgba(15,23,42,.05);min-height:86px;}.tc-icon{width:50px;height:50px;min-width:50px;border-radius:13px;display:grid;place-items:center;font-size:21px;}.tc-icon-yellow{background:rgba(255,193,7,.16);color:#c58a00;}.tc-icon-blue{background:rgba(37,99,235,.12);color:var(--blue);}.tc-icon-green{background:rgba(22,163,74,.12);color:var(--green);}.tc-icon-orange{background:rgba(245,158,11,.14);color:var(--orange);}.tc-metric small{display:block;color:var(--muted);font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.02em;margin-bottom:4px;}.tc-metric b{display:block;font-size:22px;color:var(--text);line-height:1.1;}
@@ -1399,6 +1602,55 @@ $mes_sugerido_str = str_pad((string)$mes_sugerido, 2, '0', STR_PAD_LEFT);
         .tc-comparar thead tr:first-child th[rowspan]{background:#111!important;color:#fff!important;vertical-align:middle;}
         .tc-comparar thead .tc-fija{z-index:6;}
 
+        /* =========================================================
+           EL DISEÑO DEL SISTEMA
+           Igual que anexos, impresoras y usuarios: barra negra arriba con borde
+           amarillo, los números en fichas chicas, cajas con cabecera negra,
+           botones de esquinas rectas y la grilla compacta, de una línea por fila.
+           ========================================================= */
+        .tc-topbar{min-height:0;background:#111;border-bottom:3px solid var(--yellow);padding:12px 22px;box-shadow:none;}
+        .tc-title{color:#fff;font-size:18px;text-transform:uppercase;letter-spacing:.3px;display:flex;align-items:center;gap:10px;}
+        .tc-title i{color:var(--yellow);font-size:16px;}
+        .tc-subtitle{color:#d1d5db;font-size:12px;margin-top:3px;}
+        .tc-btn{border-radius:8px;min-height:36px;padding:0 14px;font-size:11px;letter-spacing:.3px;}
+        .tc-btn:hover{transform:none;}
+        .top-actions .tc-btn-light{background:#fffdf3;border:1px solid #f0d68a;color:#7a5a00;}
+        .top-actions .tc-btn-light:hover{background:var(--yellow);color:#111;}
+        .top-actions .tc-btn-dark{background:transparent;border:1px solid #4b5563;color:#fff;box-shadow:none;}
+        .top-live-export{height:36px;border-radius:8px;border-color:#374151;background:#1f2937;}
+        .top-live-label{color:#d1d5db;}.top-live-label b{color:#fff;}
+        .tc-page{height:auto;flex:1 1 auto;min-height:0;padding:14px 22px 22px;max-width:none;}
+        .tc-metrics{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;}
+        .tc-metric{min-height:0;padding:6px 14px;border-radius:999px;box-shadow:none;gap:0;}
+        .tc-metric .tc-icon{display:none;}
+        .tc-metric>div{display:flex;align-items:baseline;gap:6px;}
+        .tc-metric small{font-size:11px;font-weight:800;color:#4b5563;text-transform:none;letter-spacing:0;}
+        .tc-metric b{font-size:13px;font-weight:900;color:#111;}
+        .tc-metric:first-child{background:#fff4d6;border-color:#f0d68a;}
+        .tc-layout{grid-template-columns:300px minmax(0,1fr);gap:16px;}
+        .tc-card{border-radius:10px;box-shadow:none;}
+        .tc-card-header{min-height:0;padding:11px 16px;background:#111;border-bottom:2px solid var(--yellow);}
+        .tc-card-title{color:#fff;font-size:13.5px;}
+        .tc-card-title i{color:var(--yellow);}
+        .tc-card-title{white-space:nowrap;}
+        .tc-card-header{flex-wrap:wrap;row-gap:8px;}
+        .tc-card-header .tc-vistas{flex-wrap:nowrap;}
+        .tc-card-header .tc-hasta{color:#9ca3af;}
+        .tc-card-body{padding:14px 16px;}
+        .tc-card-header .tc-vista{background:#1f2937;border-color:#374151;color:#e5e7eb;}
+        .tc-card-header .tc-vista:hover{border-color:var(--yellow);color:#fff;}
+        .tc-card-header .tc-vista.activa{background:var(--yellow);border-color:var(--yellow);color:#111;}
+        .tc-help{background:#f8fafc;border-color:var(--border);color:#4b5563;font-weight:700;}
+        .tc-filtros{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border);background:#fafbfc;}
+        .tc-filtros .tc-field{margin:0;display:flex;flex-direction:column;gap:4px;min-width:130px;}
+        .tc-filtros .tc-busca{flex:1 1 260px;}
+        .tc-filtros label{font-size:10px;font-weight:900;text-transform:uppercase;color:#555;}
+        .tc-filtros .tc-control{height:36px;}
+        .tc-table th{background:#111;color:#fff;font-size:10px;padding:8px 10px;border-bottom:2px solid var(--yellow);letter-spacing:.3px;}
+        .tc-table td{padding:5px 10px;font-size:12.5px;}
+        .tc-table tbody tr:nth-child(even) td{background:#fafbfc;}
+        .tc-table tbody tr:hover td{background:#fff8e1;}
+        .tc-table-wrap{max-height:calc(100vh - 300px);}
         @media(max-width:1200px){.tc-metrics{grid-template-columns:repeat(2,minmax(0,1fr));}.tc-layout{grid-template-columns:1fr;}.tc-table-wrap{max-height:none;}} @media(max-width:800px){body{overflow:auto}.main-content{height:auto;overflow:visible}.tc-topbar{align-items:flex-start;flex-direction:column;padding:18px}.tc-page{height:auto;overflow:visible;padding:18px}.tc-metrics{grid-template-columns:1fr}.summary-load{grid-template-columns:1fr 1fr}.tc-title{font-size:20px;}}
     </style>
 </head>
@@ -1407,11 +1659,11 @@ $mes_sugerido_str = str_pad((string)$mes_sugerido, 2, '0', STR_PAD_LEFT);
 <main class="main-content">
     <header class="tc-topbar">
         <div>
-            <h1 class="tc-title">Historial Mensual de Contadores</h1>
-            <div class="tc-subtitle">Consulta lecturas antiguas y carga el contador del siguiente mes por HH, sucursal o ubicación.</div>
+            <h1 class="tc-title"><i class="fas fa-print"></i> Contadores de impresoras</h1>
+            <div class="tc-subtitle">Las lecturas de Dimacofi mes a mes, por impresora.</div>
         </div>
         <div class="top-actions">
-            <a href="?plantilla=1" class="tc-btn tc-btn-light"><i class="fas fa-download"></i> Plantilla CSV</a>
+
             <?php
                 /* El comprobante del mes: resumen por sucursal + detalle por impresora,
                    comparado contra el mes anterior. Termina en el último mes cargado. */
@@ -1426,15 +1678,20 @@ $mes_sugerido_str = str_pad((string)$mes_sugerido, 2, '0', STR_PAD_LEFT);
                 <i class="fas fa-file-invoice"></i> Comprobante <?= h($etiquetaUlt) ?>
             </a>
             <a href="ver_contadores.php?mes=<?= urlencode($mes_actual_str) ?>&anio=<?= urlencode((string)$anio_actual) ?><?= $hh_filtro !== '' ? '&hh=' . urlencode($hh_filtro) : '' ?>&exportar_6m=1" class="tc-btn tc-btn-green"><i class="fas fa-file-excel"></i> Excel últimos 6 meses</a>
-            <button type="button" class="tc-btn tc-btn-yellow" id="btnProcesarTiempoReal" onclick="procesarComparativoTiempoReal()"><i class="fas fa-rotate"></i> Procesar mensual</button>
-            <div class="top-live-export" title="Avance del Excel comparativo Dimacofi">
+            <?php /* Lee el contador de cada impresora ahora mismo, lo compara con el último
+                     de Dimacofi y al terminar baja el Excel. El avance se ve solo mientras lee. */ ?>
+            <button type="button" class="tc-btn tc-btn-light" id="btnProcesarTiempoReal" onclick="procesarComparativoTiempoReal()"
+                    title="Lee el contador de cada impresora ahora y baja un Excel comparado con el último de Dimacofi">
+                <i class="fas fa-rotate"></i> Leer contadores ahora
+            </button>
+            <div class="top-live-export" hidden title="Avance de la lectura">
                 <div class="top-live-label">
-                    <span id="liveStatusText">Listo</span>
+                    <span id="liveStatusText">Leyendo</span>
                     <b><span id="liveDone">0</span> / <span id="liveTotalPlain"><?= (int)count($comparacion_tiempo_real) ?></span></b>
                 </div>
                 <div class="top-live-bar"><span id="liveProgressBar"></span></div>
             </div>
-            <button type="button" class="tc-btn tc-btn-green" id="btnDescargarTiempoReal" onclick="descargarExcelComparativoTiempoReal()" disabled><i class="fas fa-download"></i> Descargar comparativo</button>
+            <button type="button" class="tc-btn tc-btn-green" id="btnDescargarTiempoReal" onclick="descargarExcelComparativoTiempoReal()" hidden><i class="fas fa-download"></i> Bajar de nuevo</button>
             <a href="impresoras.php" class="tc-btn tc-btn-dark"><i class="fas fa-arrow-left"></i> Volver a gestión</a>
         </div>
     </header>
@@ -1444,36 +1701,24 @@ $mes_sugerido_str = str_pad((string)$mes_sugerido, 2, '0', STR_PAD_LEFT);
             <article class="tc-metric"><div class="tc-icon tc-icon-yellow"><i class="far fa-calendar-alt"></i></div><div><small>Periodo seleccionado</small><b><?= h($meses[$mes_actual_str]) ?> <?= h($anio_actual) ?></b></div></article>
             <article class="tc-metric"><div class="tc-icon tc-icon-blue"><i class="fas fa-print"></i></div><div><small>Máquinas encontradas</small><b><?= number_format($total_registros, 0, ',', '.') ?></b></div></article>
             <article class="tc-metric"><div class="tc-icon tc-icon-green"><i class="fas fa-check-circle"></i></div><div><small>Con lectura</small><b><?= number_format($total_con_lectura, 0, ',', '.') ?></b></div></article>
-            <article class="tc-metric"><div class="tc-icon tc-icon-orange"><i class="fas fa-filter"></i></div><div><small>Filtro</small><b><?= $hh_filtro !== '' ? h($hh_filtro) : 'Todos' ?></b></div></article>
+            <article class="tc-metric"><div class="tc-icon tc-icon-orange"><i class="fas fa-triangle-exclamation"></i></div><div><small>Sin lectura</small><b><?= number_format(max(0, $total_registros - $total_con_lectura), 0, ',', '.') ?></b></div></article>
         </div>
 
         <div class="tc-layout">
             <aside class="tc-left">
-                <section class="tc-card">
-                    <div class="tc-card-header"><h2 class="tc-card-title"><i class="fas fa-filter"></i> Ver historial</h2></div>
-                    <div class="tc-card-body">
-                        <form method="GET" class="tc-form">
-                            <div class="tc-field"><label for="hh">Buscar por HH, sucursal o ubicación</label><input id="hh" type="text" name="hh" class="tc-control" placeholder="Ej: 1999585, Antofagasta, Despacho" value="<?= h($hh_filtro) ?>"></div>
-                            <div class="tc-field"><label for="mes">Mes</label><select id="mes" name="mes" class="tc-control"><?php foreach ($meses as $num => $nombre): ?><option value="<?= h($num) ?>" <?= ($num === $mes_actual_str) ? 'selected' : '' ?>><?= h($nombre) ?></option><?php endforeach; ?></select></div>
-                            <div class="tc-field"><label for="anio">Año</label><select id="anio" name="anio" class="tc-control"><?php foreach ($anios as $a): ?><option value="<?= intval($a) ?>" <?= (intval($a) === intval($anio_actual)) ? 'selected' : '' ?>><?= intval($a) ?></option><?php endforeach; ?></select></div>
-                            <button type="submit" class="tc-btn tc-btn-yellow"><i class="fas fa-search"></i> Buscar</button>
-                            <?php if ($hh_filtro !== ''): ?><a href="ver_contadores.php?mes=<?= urlencode($mes_actual_str) ?>&anio=<?= urlencode((string)$anio_actual) ?>" class="tc-btn tc-btn-light"><i class="fas fa-times"></i> Limpiar filtro</a><?php endif; ?>
-                        </form>
-                        <div class="tc-help"><i class="fas fa-info-circle"></i><span>Para ver meses antiguos, selecciona el mes y año. Ejemplo: Octubre 2024.</span></div>
-                    </div>
-                </section>
 
                 <section class="tc-card">
                     <div class="tc-card-header"><h2 class="tc-card-title"><i class="fas fa-upload"></i> Subir contador mensual</h2></div>
                     <div class="tc-card-body">
                         <form method="POST" enctype="multipart/form-data" class="tc-form">
                             <input type="hidden" name="accion" value="subir_contadores">
-                            <div class="tc-field"><label for="mes_carga">Mes a cargar</label><select id="mes_carga" name="mes_carga" class="tc-control"><?php foreach ($meses as $num => $nombre): ?><option value="<?= intval($num) ?>" <?= ($num === $mes_sugerido_str) ? 'selected' : '' ?>><?= h($nombre) ?></option><?php endforeach; ?></select></div>
+                            <div class="tc-field"><label for="mes_carga">Mes a cargar</label><select id="mes_carga" name="mes_carga" class="tc-control"><?php foreach ($meses as $num => $nombre): ?><option value="<?= intval($num) ?>" <?= ((string)$num === $mes_sugerido_str) ? 'selected' : '' ?>><?= h($nombre) ?></option><?php endforeach; ?></select></div>
                             <div class="tc-field"><label for="anio_carga">Año</label><select id="anio_carga" name="anio_carga" class="tc-control"><?php foreach ($anios as $a): ?><option value="<?= intval($a) ?>" <?= (intval($a) === intval($anio_sugerido)) ? 'selected' : '' ?>><?= intval($a) ?></option><?php endforeach; ?></select></div>
-                            <div class="tc-field"><label for="archivo_contadores">Excel o CSV</label><input id="archivo_contadores" type="file" name="archivo_contadores" class="tc-control" accept=".csv,.txt,.xlsx" required></div>
+                            <div class="tc-field"><label for="archivo_contadores">Excel, CSV o PDF</label><input id="archivo_contadores" type="file" name="archivo_contadores" class="tc-control" accept=".csv,.txt,.xlsx,.pdf" required>
+                                <a href="?plantilla=1" class="tc-plantilla"><i class="fas fa-download"></i> Bajar plantilla CSV</a></div>
                             <button type="submit" class="tc-btn tc-btn-green" onclick="return confirm('¿Subir contadores para el mes seleccionado? Si ya existen, se actualizarán.');"><i class="fas fa-upload"></i> Subir contadores</button>
                         </form>
-                        <div class="tc-help"><i class="fas fa-circle-info"></i><span>Puedes subir el CSV original de Dimacofi tal como llega. El sistema detecta automáticamente las columnas <b>HH</b> y <b>Lectura Actual BN</b>, aunque vengan separadas por punto y coma.</span></div>
+                        <div class="tc-help"><i class="fas fa-circle-info"></i><span>Sube el detalle de Dimacofi tal como llega: <b>Excel, CSV o PDF</b>. El sistema saca solo el HH, la lectura actual, las copias y el monto de cada máquina, y con el PDF además revisa que calce con los totales del documento.</span></div>
                     </div>
                 </section>
 
@@ -1520,6 +1765,16 @@ $mes_sugerido_str = str_pad((string)$mes_sugerido, 2, '0', STR_PAD_LEFT);
                         <?php endif; ?>
                     <?php endif; ?>
                 </div>
+
+                <?php /* Buscar y elegir el mes, en una fila arriba de la tabla: igual que en
+                         anexos, impresoras y usuarios. */ ?>
+                <form method="GET" class="tc-filtros">
+                    <div class="tc-field tc-busca"><label for="hh">Buscar</label><input id="hh" type="text" name="hh" class="tc-control" placeholder="HH, sucursal o ubicación…" value="<?= h($hh_filtro) ?>"></div>
+                    <div class="tc-field"><label for="mes">Mes</label><select id="mes" name="mes" class="tc-control"><?php foreach ($meses as $num => $nombre): ?><option value="<?= h($num) ?>" <?= ((string)$num === $mes_actual_str) ? 'selected' : '' ?>><?= h($nombre) ?></option><?php endforeach; ?></select></div>
+                    <div class="tc-field"><label for="anio">Año</label><select id="anio" name="anio" class="tc-control"><?php foreach ($anios as $a): ?><option value="<?= intval($a) ?>" <?= (intval($a) === intval($anio_actual)) ? 'selected' : '' ?>><?= intval($a) ?></option><?php endforeach; ?></select></div>
+                    <button type="submit" class="tc-btn tc-btn-dark"><i class="fas fa-search"></i> Buscar</button>
+                    <?php if ($hh_filtro !== ''): ?><a href="ver_contadores.php?mes=<?= urlencode($mes_actual_str) ?>&anio=<?= urlencode((string)$anio_actual) ?>" class="tc-btn tc-btn-light"><i class="fas fa-eraser"></i> Limpiar</a><?php endif; ?>
+                </form>
 
                 <div class="tc-card-body" style="padding-bottom:0;">
                     <?php if ($mensaje_carga !== ''): ?>
@@ -1813,6 +2068,8 @@ async function procesarComparativoTiempoReal() {
     }
 
     if (btnProcesar) btnProcesar.disabled = true;
+    const avance = document.querySelector('.top-live-export');
+    if (avance) avance.hidden = false;
     setLiveLog('Procesando contadores en tiempo real...');
 
     for (let i = 0; i < total; i++) {
@@ -1838,7 +2095,12 @@ async function procesarComparativoTiempoReal() {
     const revisar = filasComparativoTiempoReal.length - ok;
     setLiveLog('Proceso terminado. OK: ' + ok + ' / Revisar: ' + revisar + '. Ya puedes descargar el Excel.');
     if (btnProcesar) btnProcesar.disabled = false;
-    if (btnDescargar) btnDescargar.disabled = filasComparativoTiempoReal.length === 0;
+    if (btnDescargar) {
+        btnDescargar.disabled = filasComparativoTiempoReal.length === 0;
+        btnDescargar.hidden = filasComparativoTiempoReal.length === 0;
+    }
+    /* Terminó: el Excel baja solo. "Bajar de nuevo" queda por si se necesita otra vez. */
+    if (filasComparativoTiempoReal.length) descargarExcelComparativoTiempoReal();
 }
 
 function descargarExcelComparativoTiempoReal() {

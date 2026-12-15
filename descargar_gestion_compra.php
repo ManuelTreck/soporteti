@@ -7,12 +7,49 @@
    Uso: descargar_gestion_compra.php?cot=12                  (una cotización)
         descargar_gestion_compra.php?compra=5&tipo=oc        (la orden de compra)
         descargar_gestion_compra.php?compra=5&tipo=factura   (la factura)
+        descargar_gestion_compra.php?archivo=9               (un archivo de una carpeta)
 
    Mismas validaciones que descargar_compra.php, que no se toca.
 */
 require 'conexion.php';
 require 'auth.php';   // corta y redirige a login.php si no hay sesión
 require_once 'gestion_compras_lib.php';
+require_once 'carpetas_compras_lib.php';
+
+/* ---------- Un archivo de las carpetas de compras ----------
+   Se entrega con su nombre original, como estaba en el disco. Lo que no es
+   PDF ni imagen se baja como adjunto en vez de abrirse en el navegador. */
+$idArchivo = (int)($_GET['archivo'] ?? 0);
+if ($idArchivo > 0) {
+    try {
+        $st = $pdo->prepare("SELECT nombre, ruta FROM compras_carpetas_archivos WHERE id = ? LIMIT 1");
+        $st->execute([$idArchivo]);
+        $arch = $st->fetch(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        $arch = false;
+    }
+    $ruta = $arch ? trim((string)$arch['ruta']) : '';
+    $base = realpath(__DIR__ . '/' . CARP_DIR);
+    $real = ($ruta !== '' && strpos($ruta, CARP_DIR . '/') === 0 && strpos($ruta, '..') === false)
+        ? realpath(__DIR__ . '/' . $ruta) : false;
+    if (!$arch || $base === false || $real === false || strpos($real, $base) !== 0 || !is_file($real)) {
+        http_response_code(404);
+        exit('Ese archivo ya no está disponible.');
+    }
+    $ext = strtolower(pathinfo($real, PATHINFO_EXTENSION));
+    $mime = tiposCarpetas()[$ext] ?? 'application/octet-stream';
+    $nombre = str_replace(['"', "\r", "\n"], '', (string)$arch['nombre']);
+    while (ob_get_level() > 0) { ob_end_clean(); }
+    header('Content-Type: ' . $mime);
+    header('Content-Length: ' . filesize($real));
+    header('Content-Disposition: ' . (seVeEnNavegadorCarpetas($ext) ? 'inline' : 'attachment')
+        . '; filename="' . (preg_replace('/[^\x20-\x7E]/', '_', $nombre) ?: 'archivo') . '"'
+        . "; filename*=UTF-8''" . rawurlencode($nombre));
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: private, max-age=0, must-revalidate');
+    readfile($real);
+    exit;
+}
 
 $cot    = (int)($_GET['cot'] ?? 0);
 $compra = (int)($_GET['compra'] ?? 0);

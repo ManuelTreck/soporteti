@@ -3501,6 +3501,31 @@ body {
     display: block !important;
 }
 
+/* El botón del mapa dentro del panel lateral. Va en el amarillo del sistema
+   y con los 40px de alto de los campos, para que calce al lado de la fecha
+   de compra. Sin !important: eso hacía falta en el formulario viejo, acá no. */
+.btn-mapa-panel {
+    width: 100%;
+    /* Los 40px de los campos del panel, para que quede a la misma altura que
+       la fecha de compra que tiene al lado. */
+    height: 40px;
+    border: 0;
+    border-radius: 8px;
+    background: #ffc107;
+    color: #111;
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: .3px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+.btn-mapa-panel:hover { background: #e0a800; }
+
 .btn-mapa-casa {
     width: 100% !important;
     height: 40px !important;
@@ -8197,10 +8222,53 @@ body:not(.embed-impresora) .printer-list-scroll {
                           ayuda: 'Lo lee el sistema desde la impresora. No se edita a mano.'}) +
                 campoImp('Meta vida útil', 'vida_util_copias', datos.vida_util_copias || 500000, {tipo: 'number', min: 1,
                          ayuda: 'Cuántas copias se espera que dure.'}) +
-                campoImp('Fecha de compra', 'fecha_compra', datos.fecha_compra, {tipo: 'date'})
+                campoImp('Fecha de compra', 'fecha_compra', datos.fecha_compra, {tipo: 'date'}) +
+                /* El plano de la oficina, en la celda que queda al lado de la fecha.
+                   Solo en Casa Matriz: es la única sucursal con mapa de dónde está
+                   cada impresora. */
+                (esCasaMatrizTexto(valorImp(datos.sucursal)) ? celdaMapaImpresora() : '')
             );
 
             document.getElementById('impPanelCuerpo').innerHTML = html;
+        }
+
+        /*
+           Si en el panel se cambia la sucursal, la celda del mapa tiene que
+           aparecer o irse en el momento: si no, alguien pasa una impresora a
+           Copiapó y le sigue ofreciendo el plano de Casa Matriz.
+        */
+        document.addEventListener('change', function (e) {
+            if (!e.target || e.target.id !== 'impf_sucursal') return;
+            const cuerpo = document.getElementById('impPanelCuerpo');
+            if (!cuerpo) return;
+
+            const esMatriz = esCasaMatrizTexto(e.target.value);
+            const celda = cuerpo.querySelector('.btn-mapa-panel')?.closest('.imp-dato');
+            /* La fecha de compra es la última celda del grupo del contador: el botón
+               va justo después, en el hueco que ella deja. */
+            const laFecha = document.getElementById('impf_fecha_compra')?.closest('.imp-dato');
+
+            if (esMatriz && !celda && laFecha) {
+                laFecha.insertAdjacentHTML('afterend', celdaMapaImpresora());
+            } else if (!esMatriz && celda) {
+                celda.remove();
+            }
+        });
+
+        /*
+           LA CELDA DEL MAPA
+           Va al lado de la fecha de compra, en el hueco que ella deja: es media
+           fila, sin la clase "ancho". Se define acá una sola vez porque la usan
+           dos lugares: al dibujar la ficha y al cambiar la sucursal en el panel.
+        */
+        function celdaMapaImpresora() {
+            return '<div class="imp-dato">' +
+                       '<label class="rotulo">Dónde está en la oficina</label>' +
+                       '<button type="button" class="btn-mapa-panel" onclick="verUbicacionEnElMapa()">' +
+                           '<i class="fas fa-map-location-dot"></i> Ver ubicación' +
+                       '</button>' +
+                       '<small class="imp-pista">El plano de Casa Matriz.</small>' +
+                   '</div>';
         }
 
         function tituloImpresoraFicha(d) {
@@ -8406,6 +8474,31 @@ body:not(.embed-impresora) .printer-list-scroll {
             if (titulo) {
                 titulo.textContent = ubicacion
                     ? 'Ubicación seleccionada: ' + ubicacion
+                    : 'Plano de ubicación de impresoras';
+            }
+
+            const modal = document.getElementById('modalMapaCasaMatriz');
+            if (modal) modal.classList.add('show');
+        }
+
+        /*
+           El mismo mapa, pero abierto desde el panel lateral. Va aparte de
+           abrirMapaCasaMatriz() porque esa lee los campos del formulario viejo
+           (imp_sucursal) y el panel usa los suyos (impf_sucursal).
+        */
+        function verUbicacionEnElMapa() {
+            const sucursal = document.getElementById('impf_sucursal')?.value || '';
+            const ubicacion = document.getElementById('impf_ubicacion_fisica')?.value || '';
+
+            if (!esCasaMatrizTexto(sucursal)) {
+                alert('El mapa solo está disponible para las impresoras de Casa Matriz.');
+                return;
+            }
+
+            const titulo = document.getElementById('mapaCasaTitulo');
+            if (titulo) {
+                titulo.textContent = ubicacion
+                    ? 'Ubicación de esta impresora: ' + ubicacion
                     : 'Plano de ubicación de impresoras';
             }
 

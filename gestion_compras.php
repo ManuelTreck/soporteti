@@ -22,6 +22,7 @@
 require 'conexion.php';
 require 'auth.php';
 require_once 'gestion_compras_lib.php';
+require_once 'carpetas_compras_lib.php';
 require_once 'papelera_lib.php';
 require 'tablero_lib.php';   /* el tablero de "Por comprar": mismo motor que el de la portada */
 
@@ -71,12 +72,210 @@ function volverGc(string $ok, string $texto = '', int $anexo = 0): void
 tableroPreparar($pdo);
 tableroAtenderPeticiones($pdo, 'gestion_compras.php');
 
+/* ==========================================================================
+   EL INFORME DEL MES (Excel)
+   Las compras del mes con sus valores: una fila por carpeta, con la fecha y el
+   monto de su factura. Se baja desde el botón "Informe del mes".
+   ========================================================================== */
+if (isset($_GET['informe_mes'])) {
+    bloquearSiNoAdmin();
+    asegurarTablasCarpetas($pdo);
+    if (!preg_match('/^(\d{4})-(\d{2})$/', (string)$_GET['informe_mes'], $mm)) die('Mes no válido.');
+    $anioInf = (int)$mm[1];
+    $mesInf = (int)$mm[2];
+    $nombresMes = [1 => 'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    $etiquetaMes = ($nombresMes[$mesInf] ?? $mesInf) . ' ' . $anioInf;
+    $inf = informeMensualCarpetas($pdo, $anioInf, $mesInf);
+    $pesos = fn($v) => $v === null || $v === '' ? '' : '$ ' . number_format((float)$v, 0, ',', '.');
+
+    header('Content-Type: application/vnd.ms-excel; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="compras_' . sprintf('%04d-%02d', $anioInf, $mesInf) . '.xls"');
+    header('Cache-Control: max-age=0');
+    echo "\xEF\xBB\xBF";
+    echo '<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
+        table{border-collapse:collapse;font-family:Arial,Helvetica,sans-serif;font-size:12px}
+        th{background:#111;color:#ffc107;font-weight:900;text-transform:uppercase;border:1px solid #555;padding:7px}
+        td{border:1px solid #ccc;padding:6px;vertical-align:top}
+        td.num{mso-number-format:"\$\ \#\,\#\#0";text-align:right}
+        td.txt{mso-number-format:"\@"}
+        tr.total td{font-weight:900;background:#fff4d6}
+        .titulo{font-size:18px;font-weight:900}.meta{font-size:12px;color:#444}
+    </style></head><body>';
+    echo '<div class="titulo">Compras de ' . h($etiquetaMes) . '</div>';
+    echo '<div class="meta">Generado el ' . h(date('d-m-Y H:i')) . ' · ' . count($inf['filas']) . ' compra(s) · fecha y monto según la factura de cada carpeta</div><br>';
+
+    echo '<table><thead><tr><th>Fecha</th><th>Compra (carpeta)</th><th>Para quién</th><th>Sucursal</th><th>Proveedor</th>'
+       . '<th>OC N°</th><th>Factura N°</th><th>Neto</th><th>IVA</th><th>Total</th><th>Origen del monto</th></tr></thead><tbody>';
+    $tNeto = 0; $tIva = 0; $tTotal = 0;
+    $porProveedor = []; $porSucursal = [];
+    foreach ($inf['filas'] as $c) {
+        $neto = $c['monto_neto'] !== null ? (float)$c['monto_neto'] : null;
+        $total = $c['monto_total'] !== null ? (float)$c['monto_total'] : null;
+        $iva = ($neto !== null && $total !== null) ? $total - $neto : null;
+        $tNeto += (float)$neto; $tIva += (float)$iva; $tTotal += (float)$total;
+        $prov = trim((string)$c['proveedor']) !== '' ? (string)$c['proveedor'] : 'Sin proveedor';
+        $porProveedor[$prov] = ($porProveedor[$prov] ?? 0) + (float)$neto;
+        /* Una vez cada sucursal, aunque venga escrita con otras mayúsculas ("Sala de ventas"). */
+        $sucs = [];
+        foreach ($c['sucursales'] as $sx) $sucs[mb_strtolower(trim($sx), 'UTF-8')] = $sucs[mb_strtolower(trim($sx), 'UTF-8')] ?? trim($sx);
+        $sucs = array_values($sucs);
+        $suc = $sucs ? implode(', ', $sucs) : 'Sin asignar';
+        $porSucursal[$suc] = ($porSucursal[$suc] ?? 0) + (float)$neto;
+        echo '<tr>'
+           . '<td class="txt">' . h(date('d-m-Y', strtotime((string)$c['fecha_compra']))) . '</td>'
+           . '<td>' . h($c['nombre']) . '</td>'
+           . '<td>' . h($c['personas'] ? implode(', ', $c['personas']) : 'Sin asignar') . '</td>'
+           . '<td>' . h($suc) . '</td>'
+           . '<td>' . h($prov) . '</td>'
+           . '<td class="txt">' . h((string)($c['numero_oc'] ?? '')) . '</td>'
+           . '<td class="txt">' . h($c['facturas']) . '</td>'
+           . '<td class="num">' . ($neto !== null ? (int)$neto : '') . '</td>'
+           . '<td class="num">' . ($iva !== null ? (int)$iva : '') . '</td>'
+           . '<td class="num">' . ($total !== null ? (int)$total : '') . '</td>'
+           . '<td>' . ($c['valores_origen'] === 'mano' ? 'Escrito a mano' : 'Leído de la factura') . '</td>'
+           . '</tr>';
+    }
+    echo '<tr class="total"><td colspan="7">TOTAL ' . h(mb_strtoupper($etiquetaMes, 'UTF-8')) . '</td>'
+       . '<td class="num">' . (int)$tNeto . '</td><td class="num">' . (int)$tIva . '</td><td class="num">' . (int)$tTotal . '</td><td></td></tr>';
+    echo '</tbody></table><br>';
+
+    /* Dos resúmenes chicos, para leerlo de un vistazo. */
+    arsort($porSucursal);
+    echo '<table><thead><tr><th>Sucursal</th><th>Neto</th></tr></thead><tbody>';
+    foreach ($porSucursal as $s => $v) echo '<tr><td>' . h($s) . '</td><td class="num">' . (int)$v . '</td></tr>';
+    echo '</tbody></table><br>';
+    arsort($porProveedor);
+    echo '<table><thead><tr><th>Proveedor</th><th>Neto</th></tr></thead><tbody>';
+    foreach ($porProveedor as $p => $v) echo '<tr><td>' . h($p) . '</td><td class="num">' . (int)$v . '</td></tr>';
+    echo '</tbody></table>';
+
+    if ($inf['sin_fecha']) {
+        echo '<br><div class="meta"><b>No entran porque no tienen fecha de compra</b> (no hay factura legible y no se escribió a mano): '
+           . h(implode(', ', $inf['sin_fecha'])) . '.</div>';
+    }
+    echo '</body></html>';
+    exit;
+}
+
 // ==========================================================================
 // ACCIONES (POST). Patrón PRG: se guarda y se redirige, así F5 no repite.
 // ==========================================================================
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     bloquearSiNoAdmin();
     $accion = (string)($_POST['accion'] ?? '');
+
+    /* ==================================================================
+       LAS CARPETAS DE COMPRAS (pedidos en JSON)
+
+       Un archivo por pedido: el servidor acepta 20 archivos y 40 MB por
+       envío, y COMPRAS FINALIZADAS trae más de 70 archivos. Así además la
+       barra de avance dice por dónde va.
+       ================================================================== */
+    if (strpos($accion, 'carp_') === 0) {
+        header('Content-Type: application/json; charset=utf-8');
+        $responder = function (array $datos, int $codigo = 200) {
+            http_response_code($codigo);
+            echo json_encode($datos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            exit;
+        };
+        if (empty($_POST) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+            $responder(['ok' => false, 'error' => 'El archivo supera el máximo del servidor (' . ini_get('post_max_size') . ').'], 413);
+        }
+        try {
+            asegurarTablasCarpetas($pdo);
+            $id = (int)($_POST['id'] ?? 0);
+
+            if ($accion === 'carp_listar') {
+                $responder(['ok' => true, 'carpetas' => listarCarpetas($pdo)]);
+            }
+
+            /* La carpeta con ese nombre, o una nueva. */
+            if ($accion === 'carp_abrir') {
+                $responder(['ok' => true] + abrirOCrearCarpeta($pdo, (string)($_POST['nombre'] ?? '')));
+            }
+
+            if ($accion === 'carp_subir') {
+                $st = $pdo->prepare("SELECT COUNT(*) FROM compras_carpetas WHERE id = ?");
+                $st->execute([$id]);
+                if ((int)$st->fetchColumn() === 0) throw new RuntimeException('Esa carpeta ya no existe.');
+                $estado = guardarArchivoEnCarpeta($pdo, $id, (array)($_FILES['archivo'] ?? []));
+                $responder(['ok' => true, 'estado' => $estado]);
+            }
+
+            /* Cambiar el nombre de la carpeta. */
+            if ($accion === 'carp_renombrar') {
+                $nombre = textoGc($_POST['nombre'] ?? '', 200);
+                if ($nombre === '') throw new RuntimeException('La carpeta necesita un nombre.');
+                $st = $pdo->prepare("SELECT COUNT(*) FROM compras_carpetas WHERE nombre = ? AND id <> ?");
+                $st->execute([$nombre, $id]);
+                if ((int)$st->fetchColumn() > 0) throw new RuntimeException('Ya hay otra carpeta que se llama "' . $nombre . '".');
+                $pdo->prepare("UPDATE compras_carpetas SET nombre = ? WHERE id = ?")->execute([$nombre, $id]);
+                $responder(['ok' => true]);
+            }
+
+            /* Para cuántas personas es la compra. */
+            if ($accion === 'carp_cantidad') {
+                $st = $pdo->prepare("SELECT COUNT(*) FROM compras_carpetas WHERE id = ?");
+                $st->execute([$id]);
+                if ((int)$st->fetchColumn() === 0) throw new RuntimeException('Esa carpeta ya no existe.');
+                $responder(['ok' => true, 'cantidad' => fijarCantidadPersonas($pdo, $id, (int)($_POST['cantidad'] ?? 1))]);
+            }
+
+            /* Una persona del maestro (por su RUT) en un puesto de la compra. Vacío
+               deja ese puesto sin asignar. */
+            if ($accion === 'carp_persona') {
+                $responder(['ok' => true, 'persona' => asignarPersonaCarpeta($pdo, $id,
+                    (int)($_POST['posicion'] ?? -1), (string)($_POST['rut'] ?? ''), (string)($_POST['sucursal'] ?? ''))]);
+            }
+
+            /* Quitar va a la papelera, igual que una compra: se puede recuperar.
+               El archivo sigue en el disco. */
+            if ($accion === 'carp_quitar_archivo') {
+                $st = $pdo->prepare("SELECT a.nombre, a.carpeta_id, c.nombre AS carpeta FROM compras_carpetas_archivos a
+                                       JOIN compras_carpetas c ON c.id = a.carpeta_id WHERE a.id = ?");
+                $st->execute([$id]);
+                $a = $st->fetch(PDO::FETCH_ASSOC);
+                if (!$a) throw new RuntimeException('Ese archivo ya no está.');
+                if (!enviarAPapelera($pdo, 'gestion_compras', 'compras_carpetas_archivos', $id,
+                        textoGc('Archivo: ' . $a['nombre'] . ' · carpeta ' . $a['carpeta'], 200))) {
+                    throw new RuntimeException('No se pudo mandar a la papelera.');
+                }
+                /* Si era la factura, la fecha y el monto se vuelven a leer. */
+                try { leerValoresDeFacturas($pdo, (int)$a['carpeta_id']); } catch (Throwable $e) { }
+                $responder(['ok' => true, 'valores' => valoresCarpeta($pdo, (int)$a['carpeta_id'])]);
+            }
+
+            /* Fecha y monto de la compra escritos a mano. Todo vacío vuelve a leer la factura. */
+            /* El número de OC escrito a mano. Vacío vuelve a sacarlo de los archivos. */
+            if ($accion === 'carp_oc') {
+                guardarOcAMano($pdo, $id, (string)($_POST['oc'] ?? ''));
+                $responder(['ok' => true, 'valores' => valoresCarpeta($pdo, $id)]);
+            }
+
+            if ($accion === 'carp_valores') {
+                guardarValoresAMano($pdo, $id, (string)($_POST['fecha'] ?? ''), (string)($_POST['neto'] ?? ''), (string)($_POST['proveedor'] ?? ''));
+                $responder(['ok' => true, 'valores' => valoresCarpeta($pdo, $id)]);
+            }
+
+            if ($accion === 'carp_borrar') {
+                $st = $pdo->prepare("SELECT nombre FROM compras_carpetas WHERE id = ?");
+                $st->execute([$id]);
+                $nombre = $st->fetchColumn();
+                if ($nombre === false) throw new RuntimeException('Esa carpeta ya no existe.');
+                if (!enviarAPapelera($pdo, 'gestion_compras', 'compras_carpetas', $id,
+                        textoGc('Carpeta: ' . $nombre, 200), '',
+                        [['tabla' => 'compras_carpetas_archivos', 'columna' => 'carpeta_id'],
+                         ['tabla' => 'compras_carpetas_personas', 'columna' => 'carpeta_id']])) {
+                    throw new RuntimeException('No se pudo mandar a la papelera.');
+                }
+                $responder(['ok' => true]);
+            }
+
+            throw new RuntimeException('Pedido desconocido.');
+        } catch (Throwable $e) {
+            $responder(['ok' => false, 'error' => $e->getMessage()], 400);
+        }
+    }
 
     /* ------------------------------------------------ guardar la grilla */
     if ($accion === 'guardar_grilla') {
@@ -102,15 +301,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
            queda guardado como la cotización del proveedor al que se le compró:
            así no hay que subirlo de nuevo dentro del anexo. */
         $campoCot = $_FILES['fila_cotizacion'] ?? null;
+        /* La orden de compra viaja igual que la cotizacion, con su fila. */
+        $campoOc = $_FILES['fila_oc'] ?? null;
         $topeArchivos = (int)ini_get('max_file_uploads');
-        if (is_array($campoCot) && is_array($campoCot['name'] ?? null)
-            && $topeArchivos > 0 && count($campoCot['name']) > $topeArchivos) {
-            volverGc('error', 'Demasiadas cotizaciones de una vez (el servidor acepta ' . $topeArchivos . '). Guarda por tandas.');
+        $cuantosArchivos = 0;
+        foreach ([$campoCot, $campoOc] as $campoPdf) {
+            if (is_array($campoPdf) && is_array($campoPdf['name'] ?? null)) {
+                $cuantosArchivos += count($campoPdf['name']);
+            }
+        }
+        if ($topeArchivos > 0 && $cuantosArchivos > $topeArchivos) {
+            volverGc('error', 'Demasiados PDF de una vez (el servidor acepta ' . $topeArchivos . '). Guarda por tandas.');
         }
 
         $tocadas = [];
         $guardadas = [];
         $conCotizacion = [];
+        $conOc = [];
         $creadas = 0;
         $editadas = 0;
         /* Si se apretó el anexo de una fila sin guardar, acá viene su clave y al
@@ -175,6 +382,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (archivoDeArregloGc($campoCot, $clave) !== []) {
                     $conCotizacion[$clave] = true;
                 }
+                if (archivoDeArregloGc($campoOc, $clave) !== []) {
+                    $conOc[$clave] = true;
+                }
+
+                /* El por que se le compro a este proveedor, cuando viene escrito
+                   desde el registro guiado. Vacio no pisa lo que ya estaba. */
+                $motivoFila = textoGc($_POST['fila_motivo'][$clave] ?? '', 1000);
+                if ($motivoFila !== '') {
+                    $pdo->prepare("UPDATE compras_gestion SET motivo_eleccion = ? WHERE id = ?")
+                        ->execute([$motivoFila, $id]);
+                }
             }
 
             $pdo->commit();
@@ -215,6 +433,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ];
             } catch (Throwable $e) {
                 $avisos[] = 'La compra se guardó, pero su cotización en PDF no: ' . $e->getMessage();
+            }
+        }
+
+        /*
+           LA ORDEN DE COMPRA, IGUAL QUE LA COTIZACION
+
+           Se sube una vez y se le cuelga a todas las compras de la misma
+           cotizacion: cuatro notebooks pedidos con una sola OC quedan las cuatro
+           con ese PDF, sin gastar cuatro subidas del tope del servidor.
+
+           Solo se pone si la compra no tenia OC: un archivo ya guardado no se
+           reemplaza nunca desde aca.
+        */
+        $pdfDeLaOc = [];
+        foreach (array_keys($conOc) as $clave) {
+            $datos = $guardadas[$clave] ?? null;
+            if ($datos === null || (int)$datos['id'] <= 0) continue;
+
+            $archivo = archivoDeArregloGc($campoOc, $clave);
+            if ($archivo === []) continue;
+
+            try {
+                $ruta = guardarArchivoGc($archivo, (int)$datos['id'], 'OC');
+                if ($ruta === '') continue;
+                $pdfDeLaOc[claveCotizacionGc($datos['proveedor'], $datos['numero'])] = $ruta;
+            } catch (Throwable $e) {
+                $avisos[] = 'La compra se guardó, pero su orden de compra en PDF no: ' . $e->getMessage();
+            }
+        }
+        if ($pdfDeLaOc !== []) {
+            $ponerOc = $pdo->prepare("UPDATE compras_gestion
+                                        SET archivo_oc = ?
+                                      WHERE id = ? AND TRIM(COALESCE(archivo_oc,'')) = ''");
+            foreach ($guardadas as $datos) {
+                $idOc = (int)$datos['id'];
+                $ruta = $pdfDeLaOc[claveCotizacionGc($datos['proveedor'], $datos['numero'])] ?? null;
+                if ($idOc <= 0 || $ruta === null) continue;
+                try {
+                    $ponerOc->execute([$ruta, $idOc]);
+                } catch (Throwable $e) {
+                    $avisos[] = 'La orden de compra se subió, pero no se pudo colgar a la compra ' . $idOc . '.';
+                }
             }
         }
 
@@ -598,6 +858,15 @@ try {
     $anexos = [];
 }
 
+/* Las carpetas de compras: el respaldo de COMPRAS FINALIZADAS. */
+$carpetas = [];
+try {
+    asegurarTablasCarpetas($pdo);
+    $carpetas = listarCarpetas($pdo);
+} catch (Throwable $e) {
+    $carpetas = [];
+}
+
 $puedeEditar = function_exists('esAdmin') ? esAdmin() : false;
 
 /*
@@ -612,7 +881,7 @@ function estadosCompraTablero(): array
         'por_hacer'    => 'Por comprar',
         'en_curso'     => 'Cotizando',
         'orden_compra' => 'Orden solicitada',
-        'listo'        => 'Comprada',
+        'listo'        => 'Comprada con OC',
         'cancelado'    => 'Cancelada',
     ];
 }
@@ -899,6 +1168,16 @@ try {
         .badge.no { background:#eef1f6; color:#6b7280; }
         .badge.mal { background:#fdecef; color:#b82130; }
 
+        /* Los papeles de la compra, en la celda del listado: se ve de un vistazo
+           lo que hay guardado y lo que falta, sin abrir nada. */
+        .gc-papeles { display:inline-flex; align-items:center; gap:3px; height:22px; padding:0 5px; border:1px solid #cfd6de; border-radius:5px; background:#fff; cursor:pointer; font-family:inherit; }
+        .gc-papeles:hover { border-color:var(--yellow); background:#fffdf3; }
+        .gc-papeles.tiene { border-color:#bfdbfe; background:#eff6ff; }
+        .gc-papeles:hover.tiene { border-color:var(--yellow); background:#fffdf3; }
+        .gc-papel { display:inline-flex; align-items:center; gap:2px; border-radius:4px; padding:1px 4px; font-size:9px; font-weight:900; line-height:1.4; }
+        .gc-papel.si { background:#dbeafe; color:#1d4ed8; }
+        .gc-papel.no { background:#f1f3f6; color:#b6bec8; }
+        .gc-papel i { font-size:9px; }
         .gc-anexo-btn { display:inline-flex; align-items:center; gap:4px; height:22px; padding:0 8px; border:1px solid #cfd6de; border-radius:5px; background:#fff; color:#374151; font-family:inherit; font-size:10px; font-weight:900; cursor:pointer; }
         .gc-anexo-btn:hover:not(:disabled) { border-color:var(--yellow); background:#fffdf3; color:#111; }
         .gc-anexo-btn.tiene { border-color:#bfdbfe; background:#eff6ff; color:#1d4ed8; }
@@ -906,7 +1185,339 @@ try {
         .gc-quitar-fila { width:22px; height:22px; border:0; border-radius:5px; background:#fee2e2; color:#dc2626; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; font-size:10px; }
         .gc-quitar-fila:hover { background:#dc2626; color:#fff; }
 
-        .gc-agregar { border:1px dashed var(--yellow); background:#fffdf3; color:#8b6510; height:31px; border-radius:6px; padding:0 13px; font-family:inherit; font-size:10px; font-weight:900; text-transform:uppercase; letter-spacing:.2px; cursor:pointer; display:inline-flex; align-items:center; gap:7px; white-space:nowrap; }
+        /* =========================================================
+   REGISTRAR UNA COMPRA, PASO A PASO
+   ========================================================= */
+.gc-agregar-rapido{
+    flex:0 0 auto;height:34px;border:1px solid #d5dae1;border-radius:8px;
+    background:#fff;color:#5b6675;font-family:inherit;font-size:11px;font-weight:900;
+    text-transform:uppercase;letter-spacing:.3px;padding:0 12px;cursor:pointer;
+    display:inline-flex;align-items:center;gap:7px;margin-left:8px;
+}
+.gc-agregar-rapido:hover{background:#f4f6f8;color:#111}
+
+/* El buscador de papeles. */
+.gc-papeles-tipos{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
+.gc-papeles-tipos button{
+    border:1px solid #d5dae1;border-radius:999px;background:#fff;color:#5b6675;
+    font-family:inherit;font-size:11px;font-weight:900;padding:5px 12px;cursor:pointer;
+}
+.gc-papeles-tipos button:hover{background:#f4f6f8;color:#111}
+.gc-papeles-tipos button.activo{background:#111;border-color:#111;color:var(--yellow,#ffc107)}
+
+.gc-tabla-papeles{width:100%;border-collapse:collapse;font-size:12px}
+.gc-tabla-papeles th{
+    text-align:left;font-size:9.5px;font-weight:900;text-transform:uppercase;letter-spacing:.4px;
+    color:#6b7280;padding:6px 8px;border-bottom:1px solid #e5e7eb;position:sticky;top:0;background:#fff;
+}
+.gc-tabla-papeles td{padding:7px 8px;border-bottom:1px solid #f1f3f6;vertical-align:top}
+.gc-tabla-papeles tr.abrible{cursor:pointer}
+.gc-tabla-papeles tr.abrible:hover td{background:#fffdf3}
+.gc-tipo-papel{
+    display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 8px;
+    font-size:9.5px;font-weight:900;text-transform:uppercase;letter-spacing:.3px;white-space:nowrap;
+}
+.gc-tipo-papel.cot{background:#eef1f6;color:#5b6675}
+.gc-tipo-papel.elegida{background:#e8f7ee;color:#147a35}
+.gc-tipo-papel.oc{background:#eff6ff;color:#1d4ed8}
+.gc-tipo-papel.fac{background:#fff3cd;color:#8a6500}
+/* ---------- Las dos vistas de la página ---------- */
+.gc-principal[data-vista="carpetas"] .solo-tabla{display:none!important}
+.gc-principal[data-vista="tabla"] .solo-carpetas{display:none!important}
+.gc-vistas{display:inline-flex;border:1px solid #3a3a3a;border-radius:7px;overflow:hidden;height:31px;flex:0 0 auto}
+.gc-vistas button{
+    border:0;background:#1a1a1a;color:#cfd3d8;font-family:inherit;font-size:10px;font-weight:900;
+    text-transform:uppercase;letter-spacing:.2px;padding:0 13px;display:inline-flex;align-items:center;gap:7px;cursor:pointer;
+}
+.gc-vistas button + button{border-left:1px solid #3a3a3a}
+.gc-vistas button:hover{color:#fff}
+.gc-vistas button.activa{background:var(--yellow,#ffc107);color:#111}
+
+/* ---------- El explorador de carpetas ---------- */
+/* "hidden" tiene que ganarle a los display:flex de abajo (la barra de avance y
+   los filtros se veían vacíos estando escondidos). */
+.gc-exp [hidden]{display:none!important}
+.gc-exp{padding:16px 18px 24px;min-height:380px;background:#fff;border-radius:0 0 12px 12px;transition:background .15s}
+.gc-exp.encima{background:#fffdf3;outline:3px dashed var(--yellow,#ffc107);outline-offset:-8px}
+.gc-exp-barra{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;min-height:31px}
+.gc-exp-ruta{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:900;color:#111}
+.gc-exp-ruta > i{color:#c9a227}
+.gc-exp-volver{border:1px solid #d7dee6;background:#fff;border-radius:6px;height:29px;padding:0 11px;font-family:inherit;
+    font-size:10.5px;font-weight:900;text-transform:uppercase;cursor:pointer;display:inline-flex;align-items:center;gap:6px;color:#111}
+.gc-exp-volver:hover{border-color:var(--yellow,#ffc107);background:#fffdf3}
+.gc-exp-sep{color:#b6bec8}
+.gc-exp-filtros{display:flex;gap:6px}
+.gc-exp-filtros button{border:1px solid #d7dee6;background:#fff;color:#5b6675;border-radius:999px;height:27px;padding:0 12px;
+    font-family:inherit;font-size:10.5px;font-weight:900;cursor:pointer}
+.gc-exp-filtros button:hover{color:#111}
+.gc-exp-filtros button.activo{background:#111;border-color:#111;color:var(--yellow,#ffc107)}
+.gc-exp-cuenta{margin-left:auto;font-size:11px;font-weight:800;color:#5b6675}
+.gc-exp-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:8px}
+.gc-exp-tile{
+    display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;padding:12px 8px 10px;
+    border:1px solid transparent;border-radius:10px;background:#fff;cursor:pointer;font-family:inherit;min-width:0;
+}
+.gc-exp-tile:hover,.gc-exp-tile:focus-visible{background:#fffbea;border-color:#ffe08a;outline:none}
+.gc-exp-tile > i{font-size:56px;color:var(--yellow,#ffc107);line-height:1;margin-bottom:4px;filter:drop-shadow(0 2px 0 #d9a406)}
+.gc-exp-tile .nombre{font-size:12px;font-weight:800;color:#111;line-height:1.25;max-width:100%;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.gc-exp-tile .quien{font-size:10.5px;font-weight:700;color:#5b6675;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gc-exp-tile .quien i{font-size:9px;margin-right:2px}
+.gc-exp-tile .quien.sin{color:#8a6100;background:#fff4d6;border-radius:999px;padding:1px 8px;font-size:9px;font-weight:900;
+    text-transform:uppercase;letter-spacing:.3px}
+.gc-exp-tile .cuantos{font-size:10px;color:#9aa3ad;font-weight:700}
+.gc-exp-tile .monto{font-size:10.5px;font-weight:900;color:#15803d}
+/* La caja "Compra" dentro de la carpeta: fecha, proveedor y monto. */
+.gc-val{border:1px solid #e5e7eb;border-left:3px solid var(--yellow,#ffc107);border-radius:8px;padding:10px 12px;margin:0 0 14px;background:#fff}
+.gc-val-titulo{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.gc-val-titulo > span:first-child{font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.3px;color:#111}
+.gc-val-titulo > span:first-child i{color:#c9a227;margin-right:5px}
+.gc-val-origen{font-size:11px;font-weight:800;border-radius:999px;padding:2px 10px}
+.gc-val-origen.ok{background:#e7f6ec;color:#15803d}
+.gc-val-origen.mano{background:#eef1f4;color:#475569}
+.gc-val-origen.falta{background:#fff4d6;color:#8a6100}
+.gc-val-origen button{border:0;background:none;color:#1d4ed8;font:inherit;text-decoration:underline;cursor:pointer;padding:0}
+.gc-val-fila{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.gc-val-fila label,.gc-val-fila > div{display:flex;flex-direction:column;gap:3px;min-width:120px;margin:0}
+.gc-val-fila label.ancho{flex:1 1 220px}
+.gc-val-fila small{font-size:9.5px;font-weight:900;text-transform:uppercase;letter-spacing:.3px;color:#6b7280}
+.gc-val-fila input{height:32px;border:1px solid #d1d5db;border-radius:6px;padding:0 9px;font:inherit;font-size:12.5px;font-weight:800;color:#111;background:#fff}
+.gc-val-fila input:focus{border-color:var(--yellow,#ffc107);outline:none;box-shadow:0 0 0 3px rgba(255,193,7,.15)}
+.gc-val-fila b{font-size:13px;color:#111;line-height:32px}
+/* El botón y la ventana del informe del mes. */
+.gc-informe{border:1px solid #bbe5c8;background:#e7f6ec;color:#15803d;height:31px;border-radius:6px;padding:0 13px;font-family:inherit;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.2px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.gc-informe:hover{background:#16a34a;color:#fff;border-color:#16a34a}
+.gc-inf-fondo{position:fixed;inset:0;background:rgba(17,17,17,.55);z-index:1400;display:none;align-items:flex-start;justify-content:center;padding:60px 16px}
+.gc-inf-fondo.abierto{display:flex}
+.gc-inf-ventana{background:#fff;border-radius:12px;width:min(520px,100%);box-shadow:0 22px 60px rgba(0,0,0,.3);overflow:hidden}
+.gc-inf-cab{display:flex;align-items:center;justify-content:space-between;background:#111;color:#fff;border-top:4px solid var(--yellow,#ffc107);padding:12px 16px}
+.gc-inf-cab h3{margin:0;font-size:15px;font-weight:900;text-transform:uppercase;display:flex;gap:8px;align-items:center}
+.gc-inf-cab h3 i{color:var(--yellow,#ffc107)}
+.gc-inf-cerrar{border:0;background:none;color:#9ca3af;font-size:24px;cursor:pointer;line-height:1}
+.gc-inf-cuerpo{padding:16px}
+.gc-inf-cuerpo label{display:flex;flex-direction:column;gap:4px}
+.gc-inf-cuerpo small{font-size:10px;font-weight:900;text-transform:uppercase;color:#555}
+.gc-inf-cuerpo select{height:38px;border:1px solid #d1d5db;border-radius:8px;padding:0 10px;font:inherit;font-weight:800}
+.gc-inf-cifras{display:flex;gap:10px;margin:14px 0 4px}
+.gc-inf-cifras > div{flex:1 1 0;border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
+.gc-inf-cifras b{font-size:15px}
+.gc-inf-aviso{margin:10px 0 0;font-size:11.5px;font-weight:700;color:#7a5a00;background:#fffdf3;border:1px solid #f0d68a;border-radius:8px;padding:8px 10px}
+.gc-inf-pie{display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid #e5e7eb;background:#fafbfc}
+.gc-exp-tile .calza{font-size:9.5px;color:#1d4ed8;font-weight:800}
+.gc-exp-vacio{border:2px dashed #d7dee6;border-radius:12px;padding:44px 20px;text-align:center;color:#5b6675;font-weight:700;
+    font-size:13px;line-height:2}
+.gc-exp-vacio > i{font-size:50px;color:var(--yellow,#ffc107);display:block;margin-bottom:6px}
+.gc-exp-nada{color:#5b6675;font-weight:700;font-size:12px;margin:18px 4px}
+.gc-exp-progreso{display:flex;align-items:center;gap:12px;margin-bottom:12px;font-size:11.5px;font-weight:800;color:#5b6675}
+.gc-exp-progreso .barra{flex:0 0 280px;height:8px;background:#eef1f4;border-radius:99px;overflow:hidden}
+.gc-exp-progreso .barra span{display:block;height:100%;width:0;background:var(--yellow,#ffc107);transition:width .2s}
+.gc-exp-aviso{position:relative;margin-bottom:12px;padding:9px 34px 9px 12px;border-radius:8px;font-size:12px;font-weight:700;line-height:1.6}
+.gc-exp-aviso.bien{background:#e8f7ee;color:#147a35}
+.gc-exp-aviso.mal{background:#fff4d6;color:#6b5200}
+.gc-exp-cerrar-aviso{position:absolute;top:4px;right:8px;border:0;background:none;font-size:18px;cursor:pointer;color:inherit}
+.gc-exp-link{border:0;background:none;padding:0;color:#1d4ed8;font-weight:900;text-decoration:underline;cursor:pointer;font-family:inherit;font-size:inherit}
+/* La carpeta abierta */
+/* La carpeta abierta: arriba el nombre en grande con sus botones. */
+.gc-exp-cab{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.gc-exp-cab > i{font-size:52px;color:var(--yellow,#ffc107);filter:drop-shadow(0 2px 0 #d9a406)}
+.gc-exp-titulo{flex:1;min-width:240px;display:flex;flex-direction:column;gap:2px}
+.gc-exp-nombre{margin:0;width:100%;max-width:640px;font-family:inherit;font-size:20px;font-weight:900;color:#111;
+    border:1px solid transparent;border-radius:6px;background:transparent;padding:3px 8px;margin-left:-8px}
+input.gc-exp-nombre:hover{border-color:#d7dee6}
+input.gc-exp-nombre:focus{outline:none;border-color:var(--yellow,#ffc107);background:#fff}
+.gc-exp-sub{font-size:11.5px;font-weight:700;color:#5b6675}
+.gc-exp-guardado{font-size:11px;font-weight:900;color:#147a35;margin-left:6px}
+/* ¿Para cuántas personas? y un puesto por persona. */
+/* El recuadro de personas: rótulo, número y estado en una línea; debajo los puestos. */
+.gc-exp-personas{margin:0 0 16px;padding:12px 14px 14px;border:1px solid #e5e7eb;border-radius:10px;background:#fafbfc}
+.gc-exp-personas-rotulo{display:inline-flex;align-items:center;gap:7px;color:#111;font-size:11px;margin-right:6px}
+.gc-exp-personas-rotulo i{color:#c9a227}
+.gc-exp-stepper{display:inline-flex;align-items:center;border:1px solid #d7dee6;border-radius:6px;background:#fff;overflow:hidden;height:28px}
+.gc-exp-stepper button{width:28px;height:100%;border:0;background:#fff;font-size:15px;font-weight:900;color:#111;cursor:pointer;font-family:inherit}
+.gc-exp-stepper button:hover{background:#fff4d6}
+.gc-exp-stepper input{width:42px;height:100%;border:0;border-left:1px solid #eef0f3;border-right:1px solid #eef0f3;text-align:center;
+    font-size:13px;font-weight:900;color:#111;-moz-appearance:textfield}
+.gc-exp-stepper input::-webkit-outer-spin-button,.gc-exp-stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.gc-exp-pregunta{font-size:11px;font-weight:800;color:#5b6675;text-transform:none;letter-spacing:0}
+.gc-exp-personas-titulo{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:10px;font-weight:900;
+    text-transform:uppercase;letter-spacing:.3px;color:#5b6675}
+.gc-exp-faltan{background:#fff4d6;color:#8a6100;border-radius:999px;padding:1px 9px;font-size:9.5px}
+.gc-exp-completa{background:#e8f7ee;color:#147a35;border-radius:999px;padding:1px 9px;font-size:9.5px}
+.gc-exp-personas-grilla{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px 14px}
+.gc-exp-puesto{display:flex;align-items:center;gap:8px;min-width:0}
+.gc-exp-puesto-n{flex:0 0 24px;height:24px;border-radius:50%;background:#111;color:var(--yellow,#ffc107);
+    font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center}
+.gc-exp-puesto .gc-exp-persona{flex:1;min-width:0;max-width:none}
+.gc-exp-persona-fija{display:flex;flex-direction:column;line-height:1.3;font-size:12.5px}
+.gc-exp-persona-fija small{font-size:10.5px;font-weight:700;color:#5b6675}
+.gc-exp-persona-fija em{color:#8a6100;font-weight:800}
+.gc-exp-persona-opciones button.usada{opacity:.45;cursor:not-allowed}
+.gc-exp-persona-grupo{display:flex;align-items:center;gap:6px;padding:8px 10px 4px;font-size:9.5px;font-weight:900;
+    text-transform:uppercase;letter-spacing:.4px;color:#9aa3ad;position:sticky;top:0;background:#fff}
+.gc-exp-persona-grupo i{color:#c9a227}
+/* El selector de persona: un botón con la persona elegida y, al abrirlo, la
+   lista de usuarios activos con un buscador arriba. */
+.gc-exp-persona{position:relative;max-width:380px}
+.gc-exp-persona-actual{
+    width:100%;min-height:40px;display:flex;align-items:center;gap:10px;padding:5px 12px;text-align:left;
+    border:1px solid #d7dee6;border-radius:6px;background:#fff;cursor:pointer;font-family:inherit;
+}
+.gc-exp-persona-actual:hover,.gc-exp-persona-actual:focus{border-color:var(--yellow,#ffc107);outline:none}
+.gc-exp-persona-actual > i{color:#5b6675;font-size:12px}
+.gc-exp-persona-texto{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.gc-exp-persona-texto small{font-size:10.5px;font-weight:700;color:#5b6675;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gc-exp-persona-nombre{font-size:13px;font-weight:900;color:#111;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gc-exp-persona-vacia{color:#8a6100}
+.gc-exp-persona-suelta{color:#5b6675;font-style:italic}
+.gc-exp-persona-lista{
+    position:absolute;top:calc(100% + 4px);left:0;width:min(440px,90vw);z-index:30;background:#fff;
+    border:1px solid #d7dee6;border-radius:8px;box-shadow:0 14px 34px rgba(0,0,0,.18);padding:8px;
+}
+.gc-exp-persona-lista input{height:34px;font-size:12.5px;font-weight:700;margin-bottom:6px}
+.gc-exp-persona-opciones{max-height:300px;overflow-y:auto}
+.gc-exp-persona-opciones button{
+    display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;border:0;background:#fff;
+    padding:6px 10px;border-radius:6px;cursor:pointer;font-family:inherit;line-height:1.3;
+}
+.gc-exp-persona-opciones button b{font-size:12.5px;color:#111}
+.gc-exp-persona-opciones button small{font-size:10.5px;font-weight:700;color:#5b6675}
+.gc-exp-persona-opciones button:hover,.gc-exp-persona-opciones button.marcado{background:#fffbea}
+.gc-exp-persona-opciones button.actual{background:#fff4d6}
+.gc-exp-persona-opciones .gc-exp-persona-quitar{flex-direction:row;align-items:center;gap:8px;color:#b42318;font-size:11.5px;font-weight:900;
+    border-bottom:1px solid #eef0f3;border-radius:6px 6px 0 0;margin-bottom:4px}
+.gc-exp-persona-nada{padding:8px 10px;font-size:11.5px;font-weight:700;color:#5b6675}
+.gc-exp-acciones{display:flex;gap:8px;flex-wrap:wrap}
+.gc-exp-archivos{width:100%;border-collapse:collapse;font-size:12px}
+.gc-exp-archivos th{background:#111;color:#fff;height:30px;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.3px;text-align:left;padding:0 10px}
+.gc-exp-archivos td{height:32px;padding:3px 10px;border-bottom:1px solid #eef0f3;font-weight:700;color:#5b6675}
+.gc-exp-archivos .der{text-align:right}
+.gc-exp-archivos tr:hover td{background:#fffdf3}
+.gc-exp-archivos a{color:#111;font-weight:800;text-decoration:none;display:inline-flex;gap:9px;align-items:center}
+.gc-exp-archivos a:hover span{color:#1d4ed8;text-decoration:underline}
+.gc-exp-archivos a i{font-size:16px;width:18px;text-align:center}
+.gc-exp-archivos .ico-pdf{color:#b42318}
+.gc-exp-archivos .ico-xls{color:#147a35}
+.gc-exp-archivos .ico-doc{color:#1d4ed8}
+.gc-exp-archivos .ico-otro{color:#5b6675}
+.gc-exp-quitar{border:1px solid #f5c6c2;background:#fff;color:#b42318;border-radius:5px;height:24px;padding:0 9px;
+    font-family:inherit;font-size:10px;font-weight:900;text-transform:uppercase;cursor:pointer}
+.gc-exp-quitar:hover{background:#fdecea}
+.gc-exp-pista{margin:12px 2px 0;font-size:11px;font-weight:700;color:#9aa3ad}
+.gc-papel-abrir{color:#1d4ed8;font-weight:900;font-size:11px;white-space:nowrap}
+.gc-papel-sin{color:#b6bec8;font-size:11px}
+.gc-guiado-fondo{
+    position:fixed;inset:0;background:rgba(17,17,17,.55);z-index:1200;
+    display:none;align-items:flex-start;justify-content:center;padding:28px 16px;
+    overflow-y:auto;
+}
+.gc-guiado-fondo.abierto{display:flex}
+.gc-guiado{
+    background:#fff;border-radius:14px;width:min(760px,100%);
+    box-shadow:0 22px 60px rgba(0,0,0,.3);display:flex;flex-direction:column;
+    max-height:calc(100vh - 56px);
+}
+.gc-guiado-head{
+    display:flex;align-items:center;justify-content:space-between;gap:14px;
+    padding:16px 20px;border-bottom:1px solid #e5e7eb;
+}
+.gc-guiado-head h2{
+    margin:0;font-size:17px;font-weight:900;color:#111;
+    display:inline-flex;align-items:center;gap:10px;
+}
+.gc-guiado-cerrar{
+    border:0;background:transparent;font-size:26px;line-height:1;color:#8a949e;cursor:pointer;padding:0 4px;
+}
+.gc-guiado-cerrar:hover{color:#111}
+
+.gc-guiado-cuerpo{padding:6px 20px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+
+.gc-paso{padding:16px 0;border-bottom:1px dashed #e5e7eb}
+.gc-paso:last-child{border-bottom:0}
+.gc-paso h3{
+    margin:0 0 4px;font-size:13.5px;font-weight:900;color:#111;
+    display:flex;align-items:center;gap:9px;
+}
+.gc-paso-num{
+    flex:0 0 auto;width:21px;height:21px;border-radius:50%;
+    background:var(--yellow,#ffc107);color:#111;
+    font-size:11px;font-weight:900;display:inline-flex;align-items:center;justify-content:center;
+}
+.gc-opcional{
+    font-size:9.5px;font-weight:900;text-transform:uppercase;letter-spacing:.4px;
+    color:#7c8a95;background:#f1f4f7;border-radius:999px;padding:2px 8px;
+}
+.gc-paso-ayuda{margin:0 0 10px 30px;font-size:11.5px;color:#5b6675;line-height:1.5}
+
+.gc-guiado-grid{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-left:30px;
+}
+.gc-guiado-grid .gc-ancho{grid-column:1/-1}
+.gc-guiado-grid label,.gc-producto label{
+    display:block;font-size:10px;font-weight:900;text-transform:uppercase;
+    letter-spacing:.4px;color:#5b6675;margin-bottom:4px;
+}
+
+/* El PDF de la cotizacion: grande, porque es lo que hace facil el resto. */
+.gc-soltar-cot{
+    margin-left:30px;display:flex;flex-direction:column;align-items:center;gap:5px;
+    padding:18px;border:2px dashed #d9c26a;border-radius:12px;background:#fffdf3;
+    cursor:pointer;text-align:center;
+}
+.gc-soltar-cot:hover{background:#fff6d6;border-color:var(--yellow,#ffc107)}
+.gc-soltar-cot.listo{border-style:solid;border-color:#bbe5c8;background:#f2faf5}
+.gc-soltar-cot.leyendo{opacity:.6}
+.gc-soltar-cot input{display:none}
+.gc-soltar-cot > i{font-size:24px;color:#c79a06}
+.gc-soltar-cot.listo > i{color:#15803d}
+.gc-soltar-cot b{font-size:13px;color:#111}
+.gc-soltar-cot span{font-size:11px;color:#5b6675}
+
+.gc-soltar-chico{
+    display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 13px;
+    border:1px dashed #d5dae1;border-radius:8px;background:#fff;color:#5b6675;
+    font-size:11.5px;font-weight:700;cursor:pointer;
+}
+.gc-soltar-chico:hover{background:#f4f6f8}
+.gc-soltar-chico.listo{border-style:solid;border-color:#bbe5c8;background:#f2faf5;color:#15803d}
+.gc-soltar-chico input{display:none}
+
+.gc-aviso-cot{
+    margin:8px 0 0 30px;font-size:11.5px;line-height:1.5;color:#15803d;
+    background:#f2faf5;border:1px solid #bbe5c8;border-radius:8px;padding:8px 11px;
+}
+.gc-aviso-cot.malo{color:#8a6100;background:#fff4d6;border-color:#f0d68a}
+
+/* Una tarjeta por producto. */
+.gc-producto{
+    margin:0 0 10px 30px;padding:12px;border:1px solid #e5e7eb;border-radius:10px;background:#fafbfc;
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;position:relative;
+}
+.gc-producto .gc-ancho{grid-column:1/-1}
+.gc-producto-quitar{
+    position:absolute;top:8px;right:8px;border:0;background:transparent;
+    color:#b42318;font-size:14px;cursor:pointer;padding:2px 5px;line-height:1;
+}
+.gc-producto-quitar:hover{color:#8a1a12}
+.gc-guiado-mas{
+    margin-left:30px;border:1px dashed #d5dae1;border-radius:8px;background:#fff;
+    color:#5b6675;font-family:inherit;font-size:11.5px;font-weight:900;
+    padding:8px 14px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;
+}
+.gc-guiado-mas:hover{background:#f4f6f8;color:#111}
+
+.gc-casilla{
+    margin-left:30px;display:inline-flex;align-items:center;gap:9px;
+    font-size:12.5px;font-weight:700;color:#111;cursor:pointer;
+}
+.gc-casilla input{width:17px;height:17px;accent-color:var(--yellow,#ffc107);cursor:pointer}
+
+.gc-guiado-pie{
+    display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+    padding:14px 20px;border-top:1px solid #e5e7eb;background:#fafbfc;border-radius:0 0 14px 14px;
+}
+.gc-guiado-resumen{font-size:12px;color:#5b6675;font-weight:700}
+.gc-guiado-pie .btn,.gc-guiado-pie .gc-btn-guardar{margin-left:8px}
+.gc-agregar { border:1px dashed var(--yellow); background:#fffdf3; color:#8b6510; height:31px; border-radius:6px; padding:0 13px; font-family:inherit; font-size:10px; font-weight:900; text-transform:uppercase; letter-spacing:.2px; cursor:pointer; display:inline-flex; align-items:center; gap:7px; white-space:nowrap; }
         .gc-agregar:hover { background:#fff8e1; }
         .gc-pie-grilla { display:flex; gap:10px; align-items:center; justify-content:space-between; padding:14px 18px; background:#f9fafb; border-top:1px solid var(--line); flex-wrap:wrap; }
         .gc-pie-izq { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
@@ -1154,7 +1765,12 @@ try {
                  grilla, porque el buscador es un formulario propio (GET) y HTML
                  no permite anidar formularios: el navegador descarta el interno
                  y el buscador dejaría de funcionar. */ ?>
-        <section class="maestro gc-principal">
+        <?php /* Dos vistas: las carpetas (el respaldo, como en el computador) y la
+                 tabla de compras de siempre. Se abre en la que se usó la última vez;
+                 la primera vez, en carpetas. El script va pegado para que no se vea
+                 un parpadeo de la otra vista mientras carga. */ ?>
+        <section class="maestro gc-principal" id="gcPrincipal" data-vista="carpetas">
+            <script>try { var v = localStorage.getItem('gcVista'); if (v === 'tabla') document.getElementById('gcPrincipal').dataset.vista = 'tabla'; } catch (e) {}</script>
                 <div class="maestro-head">
                     <?php /* El buscador va a la izquierda; el nombre del módulo y el
                              botón de agregar, a la derecha. Busca por producto,
@@ -1170,7 +1786,7 @@ try {
                             <i class="fas fa-search"></i>
                             <input type="search" id="gcBuscar" name="q" value="<?= h($q) ?>"
                                    autocomplete="off" spellcheck="false"
-                                   oninput="gcFiltrar(this.value)"
+                                   oninput="gcBuscarAhora(this.value)"
                                    placeholder="Buscar compra..."
                                    title="Busca por producto, proveedor, usuario final o N° de cotización">
                             <a href="#" class="gc-buscador-limpiar" id="gcLimpiarBusqueda"
@@ -1192,17 +1808,64 @@ try {
                             <i class="fas fa-clipboard-list"></i> Gestión de compras
                         </h2>
 
+                        <div class="gc-vistas" role="tablist">
+                            <button type="button" data-vista="carpetas" onclick="gcVista('carpetas')"><i class="fas fa-folder"></i> Carpetas</button>
+                            <button type="button" data-vista="tabla" onclick="gcVista('tabla')"><i class="fas fa-table-list"></i> Tabla de compras</button>
+                        </div>
+
                         <?php if ($puedeEditar): ?>
-                            <button type="button" class="gc-agregar admin-only" onclick="gcAgregarFila()">
+                            <?php /* Las compras de un mes con sus valores, en Excel. */ ?>
+                            <button type="button" class="gc-informe admin-only solo-carpetas" onclick="gcInformeAbrir()"
+                                    title="Bajar a Excel las compras de un mes, con sus valores">
+                                <i class="fas fa-file-excel"></i> Informe del mes
+                            </button>
+                        <?php endif; ?>
+                        <?php if ($puedeEditar): ?>
+                            <button type="button" class="gc-agregar admin-only solo-carpetas" onclick="gcExpElegirCarpetas()"
+                                    title="Elegir la carpeta COMPRAS FINALIZADAS entera, o una carpeta suelta">
+                                <i class="fas fa-folder-plus"></i> Subir carpetas
+                            </button>
+                        <?php endif; ?>
+
+                        <?php if ($puedeEditar): ?>
+                            <?php /* En la tabla, un solo botón: agregar una compra paso a paso.
+                                     "En la grilla" y "Buscar papeles" se sacaron a pedido: sobraban
+                                     (los papeles se buscan en Carpetas). gcAgregarFila() sigue,
+                                     porque la usa "Por comprar" al registrar. */ ?>
+                            <button type="button" class="gc-agregar admin-only solo-tabla" onclick="gcAbrirGuiado()">
                                 <i class="fas fa-plus"></i> Agregar compra
                             </button>
                         <?php endif; ?>
                     </div>
                 </div>
 
+            <?php /* =========================================================
+                     LAS CARPETAS: una por compra, como en COMPRAS FINALIZADAS.
+                     Se abre y adentro están los documentos. El javascript la
+                     pinta con GC_CARPETAS.
+                     ========================================================= */ ?>
+            <div class="gc-exp solo-carpetas" id="gcExp">
+                <div class="gc-exp-barra">
+                    <div class="gc-exp-ruta" id="gcExpRuta"></div>
+                    <span class="gc-exp-cuenta" id="gcExpCuenta"></span>
+                </div>
+                <div class="gc-exp-progreso" id="gcExpProgreso" hidden>
+                    <div class="barra"><span id="gcExpBarra"></span></div>
+                    <span id="gcExpProgresoTxt"></span>
+                </div>
+                <div class="gc-exp-aviso" id="gcExpAviso" hidden></div>
+                <div class="gc-exp-zona" id="gcExpZona"></div>
+                <?php if ($puedeEditar): ?>
+                    <input type="file" id="gcExpInputCarpetas" webkitdirectory directory multiple hidden
+                           onchange="gcExpDesdeInput(this, false)">
+                    <input type="file" id="gcExpInputArchivos" multiple hidden
+                           onchange="gcExpDesdeInput(this, true)">
+                <?php endif; ?>
+            </div>
+
             <?php /* Recién acá empieza el formulario que guarda la grilla. Va como
                      multipart porque la cotización en PDF viaja con su fila. */ ?>
-            <form method="POST" id="formGrilla" autocomplete="off" enctype="multipart/form-data">
+            <form method="POST" id="formGrilla" class="solo-tabla" autocomplete="off" enctype="multipart/form-data">
                 <input type="hidden" name="accion" value="guardar_grilla">
                 <?php /* Lo llena el diálogo de "dónde guardar": ambos | solo_compras */ ?>
                 <input type="hidden" name="destino" id="gcDestino" value="ambos">
@@ -1241,6 +1904,51 @@ try {
                             </tr>
                         </thead>
                         <tbody id="gcCuerpo">
+                        <?php
+                        /* Todos los papeles en una sola lista, para el buscador de abajo.
+                           Se arma acá porque los datos ya están cargados: no hay consulta
+                           nueva ni tabla nueva. */
+                        $papelesTodos = [];
+                        foreach ($compras as $cp) {
+                            $idP = (int)$cp['id'];
+                            $comun = [
+                                'compra_id' => $idP,
+                                'fecha' => (string)$cp['fecha'],
+                                'producto' => (string)($cp['producto'] ?? ''),
+                                'cot_numero' => (string)($cp['numero_cotizacion'] ?? ''),
+                                'usuario' => (string)($cp['usuario'] ?? ''),
+                            ];
+                            foreach (($anexos[$idP] ?? []) as $cot) {
+                                $papelesTodos[] = $comun + [
+                                    'tipo' => (int)($cot['elegida'] ?? 0) === 1 ? 'Cotización elegida' : 'Cotización',
+                                    'clase' => (int)($cot['elegida'] ?? 0) === 1 ? 'elegida' : 'cot',
+                                    'proveedor' => (string)($cot['proveedor'] ?? ''),
+                                    'nombre' => (string)($cot['nombre'] ?? ''),
+                                    'monto' => (string)($cot['precio'] ?? ''),
+                                    'link' => trim((string)($cot['archivo'] ?? '')) !== ''
+                                        ? 'descargar_gestion_compra.php?cot=' . (int)$cot['id'] : '',
+                                ];
+                            }
+                            if (trim((string)($cp['archivo_oc'] ?? '')) !== '') {
+                                $papelesTodos[] = $comun + [
+                                    'tipo' => 'Orden de compra', 'clase' => 'oc',
+                                    'proveedor' => (string)($cp['proveedor'] ?? ''),
+                                    'nombre' => basename((string)$cp['archivo_oc']),
+                                    'monto' => (string)($cp['precio_neto'] ?? ''),
+                                    'link' => 'descargar_gestion_compra.php?compra=' . $idP . '&tipo=oc',
+                                ];
+                            }
+                            if (trim((string)($cp['archivo_factura'] ?? '')) !== '') {
+                                $papelesTodos[] = $comun + [
+                                    'tipo' => 'Factura', 'clase' => 'fac',
+                                    'proveedor' => (string)($cp['proveedor'] ?? ''),
+                                    'nombre' => basename((string)$cp['archivo_factura']),
+                                    'monto' => (string)($cp['precio_neto'] ?? ''),
+                                    'link' => 'descargar_gestion_compra.php?compra=' . $idP . '&tipo=factura',
+                                ];
+                            }
+                        }
+                        ?>
                         <?php $nFila = 0; foreach ($compras as $c):
                             $nFila++;
                             $idC = (int)$c['id'];
@@ -1323,21 +2031,32 @@ try {
                                     <?php endif; ?>
                                 </td>
                                 <td class="cen">
-                                    <?php /* El botón dice en palabras qué hay: cuántas cotizaciones
-                                             tiene guardadas, o que todavía no tiene ninguna. */ ?>
-                                    <?php $nCot = count($anexoFilas); ?>
+                                    <?php /* Los papeles de esta compra, como en la carpeta del disco:
+                                             las cotizaciones que se pidieron, la orden de compra y la
+                                             factura. Lo que está va en color y lo que falta apagado,
+                                             para verlo sin tener que abrir la compra. */ ?>
+                                    <?php
+                                        $nCot = count($anexoFilas);
+                                        $tieneOc = trim((string)($c['archivo_oc'] ?? '')) !== '';
+                                        $tieneFac = trim((string)($c['archivo_factura'] ?? '')) !== '';
+
+                                        /* El título dice en palabras lo mismo que las marcas. */
+                                        $dice = [];
+                                        $dice[] = $nCot === 0 ? 'sin cotizaciones'
+                                                : ($nCot === 1 ? '1 cotización' : $nCot . ' cotizaciones');
+                                        $dice[] = $tieneOc  ? 'con orden de compra' : 'sin orden de compra';
+                                        $dice[] = $tieneFac ? 'con factura' : 'sin factura';
+                                        if ($nCot > 0 && !$tieneElegida) $dice[] = 'falta marcar a quién se le compró';
+                                    ?>
                                     <button type="button"
-                                            class="gc-anexo-btn <?= $nCot ? 'tiene' : '' ?>"
+                                            class="gc-papeles <?= ($nCot || $tieneOc || $tieneFac) ? 'tiene' : '' ?>"
                                             onclick="gcAbrirAnexo(<?= $idC ?>)"
-                                            title="<?= $nCot
-                                                ? 'Ver las ' . $nCot . ' cotizaciones que se compararon'
-                                                    . ($tieneElegida ? ' (ya está marcado a quién se le compró)' : ' (falta marcar a quién se le compró)')
-                                                : 'Cargar las cotizaciones de los proveedores y la OC' ?>">
-                                        <?php if ($nCot): ?>
-                                            <i class="fas fa-file-lines"></i> Ver <?= $nCot ?>
-                                        <?php else: ?>
-                                            <i class="fas fa-plus"></i> Cargar
-                                        <?php endif; ?>
+                                            title="<?= h(ucfirst(implode(' · ', $dice))) ?>">
+                                        <span class="gc-papel <?= $nCot ? 'si' : 'no' ?>">
+                                            <i class="fas fa-file-lines"></i><?= $nCot ?: '' ?>
+                                        </span>
+                                        <span class="gc-papel <?= $tieneOc ? 'si' : 'no' ?>">OC</span>
+                                        <span class="gc-papel <?= $tieneFac ? 'si' : 'no' ?>">FC</span>
                                     </button>
                                 </td>
                                 <td>
@@ -1414,6 +2133,169 @@ try {
 <?php /* El molde de la fila nueva. El marcador __i__ se reemplaza por el índice
          en gcAgregarFila(). Los name llevan índice explícito y no [], porque una
          casilla sin marcar no viaja y correría todos los índices siguientes. */ ?>
+<?php if ($puedeEditar): ?>
+<?php /* =========================================================
+         REGISTRAR UNA COMPRA, PASO A PASO
+         No guarda nada por su cuenta: al final llena las filas del formulario
+         de la grilla y lo manda, que es el que sabe guardar.
+         ========================================================= */ ?>
+<?php /* =========================================================
+         BUSCAR UN PAPEL
+
+         El listado de arriba muestra compras; acá se muestran los papeles. Es
+         la misma información dada vuelta: para llegar a una cotización no hay
+         que acordarse primero de qué compra fue.
+         ========================================================= */ ?>
+<div class="gc-guiado-fondo" id="gcPapeles" aria-hidden="true">
+    <div class="gc-guiado" role="dialog" aria-modal="true" aria-labelledby="gcPapelesTitulo" style="width:min(980px,100%)">
+
+        <div class="gc-guiado-head">
+            <h2 id="gcPapelesTitulo"><i class="fas fa-folder-open"></i> Papeles de las compras</h2>
+            <button type="button" class="gc-guiado-cerrar" onclick="gcCerrarPapeles()" title="Cerrar (Esc)">&times;</button>
+        </div>
+
+        <div style="padding:14px 20px 0">
+            <input type="text" class="form-control" id="gcPapelesBusca" autocomplete="off"
+                   placeholder="Escribe un proveedor, un producto, una persona, un N° de cotización..."
+                   oninput="gcFiltrarPapeles()">
+            <p class="gc-paso-ayuda" style="margin:8px 0 0">
+                Cada línea es un archivo guardado. Apriétala para abrirlo.
+            </p>
+            <div class="gc-papeles-tipos" id="gcPapelesTipos">
+                <button type="button" class="activo" data-tipo="" onclick="gcTipoPapel(this)">Todos</button>
+                <button type="button" data-tipo="cot" onclick="gcTipoPapel(this)">Cotizaciones</button>
+                <button type="button" data-tipo="elegida" onclick="gcTipoPapel(this)">La que se compró</button>
+                <button type="button" data-tipo="oc" onclick="gcTipoPapel(this)">Órdenes de compra</button>
+                <button type="button" data-tipo="fac" onclick="gcTipoPapel(this)">Facturas</button>
+            </div>
+        </div>
+
+        <div class="gc-guiado-cuerpo" style="padding-top:10px">
+            <table class="gc-tabla-papeles">
+                <thead>
+                    <tr>
+                        <th style="width:120px">Qué es</th>
+                        <th style="width:20%">Proveedor</th>
+                        <th>Qué se compró</th>
+                        <th style="width:94px">Fecha</th>
+                        <th style="width:15%">Para quién</th>
+                        <th style="width:70px"></th>
+                    </tr>
+                </thead>
+                <tbody id="gcPapelesCuerpo"></tbody>
+            </table>
+            <p class="gc-vacio" id="gcPapelesVacio" hidden>Ningún papel calza con lo que escribiste.</p>
+        </div>
+
+        <div class="gc-guiado-pie">
+            <span class="gc-guiado-resumen" id="gcPapelesCuenta"></span>
+            <span><button type="button" class="btn gray" onclick="gcCerrarPapeles()">Cerrar</button></span>
+        </div>
+    </div>
+</div>
+<div class="gc-guiado-fondo" id="gcGuiado" aria-hidden="true">
+    <div class="gc-guiado" role="dialog" aria-modal="true" aria-labelledby="gcGuiadoTitulo">
+
+        <div class="gc-guiado-head">
+            <h2 id="gcGuiadoTitulo"><i class="fas fa-cart-plus"></i> Registrar una compra</h2>
+            <button type="button" class="gc-guiado-cerrar" onclick="gcCerrarGuiado()" title="Cerrar (Esc)">&times;</button>
+        </div>
+
+        <div class="gc-guiado-cuerpo">
+
+            <?php /* Paso 1. El PDF de la cotizacion llena casi todo, asi que va
+                     primero y grande. Lo lee analizar_cotizacion.php, que ya
+                     existia y estaba escondido en un enlace chico de la tabla. */ ?>
+            <section class="gc-paso">
+                <h3><span class="gc-paso-num">1</span> La cotización del proveedor</h3>
+                <p class="gc-paso-ayuda">Sube el PDF y se llena casi todo solo: proveedor, número, fecha, productos y precios. Después revisas.</p>
+
+                <label class="gc-soltar-cot" id="gcSoltarCot">
+                    <input type="file" id="gcGuiadoCot" accept="application/pdf,.pdf" onchange="gcGuiadoLeerCot(this)">
+                    <i class="fas fa-file-pdf"></i>
+                    <b id="gcSoltarCotTexto">Elegir el PDF de la cotización</b>
+                    <span>o sigue sin ella y escribe los datos a mano</span>
+                </label>
+                <p class="gc-aviso-cot" id="gcGuiadoAvisoCot" hidden></p>
+            </section>
+
+            <?php /* Paso 2. Los datos de la compra. Salen del PDF si se subio, y
+                     si no se escriben aca. */ ?>
+            <section class="gc-paso">
+                <h3><span class="gc-paso-num">2</span> De quién y cuándo</h3>
+                <div class="gc-guiado-grid">
+                    <div>
+                        <label for="gcgProveedor">Proveedor</label>
+                        <input type="text" id="gcgProveedor" class="form-control" placeholder="Full Computer" maxlength="180">
+                    </div>
+                    <div>
+                        <label for="gcgNumero">N° de cotización</label>
+                        <input type="text" id="gcgNumero" class="form-control" placeholder="77.985" maxlength="60">
+                    </div>
+                    <div>
+                        <label for="gcgFecha">Fecha de la compra</label>
+                        <input type="date" id="gcgFecha" class="form-control">
+                    </div>
+                </div>
+            </section>
+
+            <?php /* Paso 3. Los productos. Una tarjeta por producto, porque una
+                     cotizacion puede traer varios y cada uno es una compra. */ ?>
+            <section class="gc-paso">
+                <h3><span class="gc-paso-num">3</span> Qué se compró</h3>
+                <p class="gc-paso-ayuda">Un bloque por producto. Si la cotización trae varios, aparecen todos y puedes sacar los que no se compraron.</p>
+                <div id="gcgProductos"></div>
+                <button type="button" class="gc-guiado-mas" onclick="gcgAgregarProducto()">
+                    <i class="fas fa-plus"></i> Agregar otro producto
+                </button>
+            </section>
+
+            <?php /* Paso 4. Los papeles que ya se tienen. La factura no se pide:
+                     llega dias despues y se carga en el anexo. */ ?>
+            <section class="gc-paso">
+                <h3><span class="gc-paso-num">4</span> Papeles y decisión <span class="gc-opcional">opcional</span></h3>
+                <div class="gc-guiado-grid">
+                    <div>
+                        <label>Orden de compra (PDF)</label>
+                        <label class="gc-soltar-chico" id="gcSoltarOc">
+                            <input type="file" id="gcGuiadoOc" accept="application/pdf,.pdf" onchange="gcGuiadoMarcarOc(this)">
+                            <i class="fas fa-file-arrow-up"></i> <span id="gcSoltarOcTexto">Elegir el PDF</span>
+                        </label>
+                    </div>
+                    <div class="gc-ancho">
+                        <label for="gcgMotivo">¿Por qué se le compró a este proveedor?</label>
+                        <input type="text" id="gcgMotivo" class="form-control" placeholder="Ej: el más barato de los tres." maxlength="1000">
+                    </div>
+                </div>
+                <p class="gc-paso-ayuda">La factura no se pide acá porque llega después: se carga en el anexo de la compra.</p>
+            </section>
+
+            <?php /* Paso 5. Lo unico que se preguntaba en un dialogo aparte al
+                     guardar. Acá va como casilla, marcada, que es lo que se
+                     eligio en 14 de las ultimas 20 compras. */ ?>
+            <section class="gc-paso">
+                <h3><span class="gc-paso-num">5</span> Dónde queda</h3>
+                <label class="gc-casilla">
+                    <input type="checkbox" id="gcgBodega" checked>
+                    <span>Cargar también al inventario de bodega</span>
+                </label>
+                <p class="gc-paso-ayuda">Desmárcalo si es un gasto que no entra al inventario, como un servicio.</p>
+            </section>
+
+        </div>
+
+        <div class="gc-guiado-pie">
+            <span class="gc-guiado-resumen" id="gcgResumen"></span>
+            <span>
+                <button type="button" class="btn gray" onclick="gcCerrarGuiado()">Cancelar</button>
+                <button type="button" class="gc-btn-guardar" id="gcgRegistrar" onclick="gcgRegistrar()">
+                    <i class="fas fa-check"></i> Registrar compra
+                </button>
+            </span>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 <template id="gcMoldeFila">
     <tr class="gc-editando" data-id="0" data-nueva="1">
         <?php /* El campo oculto va DENTRO de la celda: un <input> suelto entre
@@ -1489,7 +2371,6 @@ try {
 <div class="gc-busca-gente" id="gcBuscaGente"></div>
 
 <?php endif; ?>
-
 
 <?php /* =========================================================
          EL TABLERO DE COMPRAS POR HACER
@@ -1801,6 +2682,14 @@ const GC_COMPRAS = <?= json_encode(array_values(array_map(static function ($c) {
         'motivo' => (string)($c['motivo_eleccion'] ?? ''),
     ];
 }, $compras)), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+/* Cada archivo guardado como una linea, para el buscador de papeles. */
+const GC_PAPELES = <?= json_encode($papelesTodos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+/* Las carpetas con sus archivos, para el explorador. */
+let GC_CARPETAS = <?= json_encode($carpetas, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+/* Los usuarios activos, para elegir a quién corresponde cada carpeta. */
+const GC_ACTIVOS = <?= json_encode($puedeEditar ? usuariosActivosCarpetas($pdo) : [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
+/* Las sucursales, para lo que no es de una persona (la TV de una sucursal). */
+const GC_SUCURSALES = <?= json_encode($puedeEditar ? sucursalesCarpetas($pdo) : [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
 const GC_PUEDE_EDITAR = <?= $puedeEditar ? 'true' : 'false' ?>;
 /* Para reconocer al proveedor por el nombre del archivo cuando el PDF no lo dice. */
 const GC_PROVEEDORES = <?= json_encode($proveedoresConocidos, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>;
@@ -1927,7 +2816,7 @@ function gcLimpiarBusqueda() {
     const campo = document.getElementById('gcBuscar');
     if (!campo) return;
     campo.value = '';
-    gcFiltrar('');
+    gcBuscarAhora('');
     campo.focus();
 }
 
@@ -1950,6 +2839,1392 @@ function gcNuevaFilaDesdeMolde(despuesDe) {
     return cuerpo.firstElementChild;
 }
 
+/* =========================================================
+   REGISTRAR UNA COMPRA, PASO A PASO
+
+   Esta ventana no guarda: junta los datos en palabras simples y al final los
+   escribe en las filas del formulario de la grilla, que es el que sabe guardar
+   (transacciones, inventario, dedup de PDF). Asi hay un solo camino de guardado
+   y no dos que puedan quedar diciendo cosas distintas.
+   ========================================================= */
+
+/* =========================================================
+   BUSCAR UN PAPEL
+
+   El listado de arriba muestra compras y los papeles cuelgan de cada una: para
+   llegar a una cotización había que acordarse primero de qué compra fue. Acá
+   están todos como una lista y se filtra escribiendo cualquier cosa: el
+   proveedor, el producto, la persona o el número de cotización.
+   ========================================================= */
+
+let gcTipoPapelActivo = '';
+
+function gcAbrirPapeles() {
+    const caja = document.getElementById('gcPapeles');
+    if (!caja) return;
+    document.getElementById('gcPapelesBusca').value = '';
+    gcTipoPapelActivo = '';
+    document.querySelectorAll('#gcPapelesTipos button').forEach(function (b) {
+        b.classList.toggle('activo', b.dataset.tipo === '');
+    });
+    gcFiltrarPapeles();
+    caja.classList.add('abierto');
+    caja.setAttribute('aria-hidden', 'false');
+    document.getElementById('gcPapelesBusca').focus();
+}
+
+function gcCerrarPapeles() {
+    const caja = document.getElementById('gcPapeles');
+    if (!caja) return;
+    caja.classList.remove('abierto');
+    caja.setAttribute('aria-hidden', 'true');
+}
+
+/* ==========================================================================
+   LAS CARPETAS DE COMPRAS
+
+   La página se ve como el explorador de Windows: una carpeta por compra, con
+   su nombre y a quién corresponde. Se abre y adentro están los documentos.
+   Nada de precios ni formularios: es el respaldo de COMPRAS FINALIZADAS.
+
+   Subir: se elige (o se arrastra) COMPRAS FINALIZADAS entera, o una carpeta
+   suelta. Cada subcarpeta queda como una carpeta con el mismo nombre. Si se
+   vuelve a subir, lo que ya estaba no se manda de nuevo: se compara la huella
+   (sha1) de cada archivo con la de los que ya tiene esa carpeta.
+   ========================================================================== */
+let gcVistaActual = 'carpetas';
+let gcExpAbierta = null;     // id de la carpeta abierta, o null en la vista de todas
+let gcExpBusca = '';
+let gcExpSubiendo = false;
+const GC_EXP_IGNORAR = /^(desktop\.ini|thumbs\.db|\.ds_store)$|^~\$|^\./i;
+
+/* ---------- Las dos vistas de la página ---------- */
+function gcVista(v) {
+    gcVistaActual = v === 'tabla' ? 'tabla' : 'carpetas';
+    const sec = document.getElementById('gcPrincipal');
+    if (sec) sec.dataset.vista = gcVistaActual;
+    try { localStorage.setItem('gcVista', gcVistaActual); } catch (e) { /* sin memoria del navegador */ }
+    document.querySelectorAll('.gc-vistas button').forEach(function (b) {
+        b.classList.toggle('activa', b.dataset.vista === gcVistaActual);
+    });
+    const campo = document.getElementById('gcBuscar');
+    if (campo) {
+        campo.placeholder = gcVistaActual === 'carpetas' ? 'Buscar carpeta, persona o archivo...' : 'Buscar compra...';
+        gcBuscarAhora(campo.value);
+    }
+}
+
+/* El buscador de arriba busca en lo que se está viendo. */
+function gcBuscarAhora(texto) {
+    if (gcVistaActual === 'carpetas') {
+        gcExpBusca = String(texto || '');
+        const limpiar = document.getElementById('gcLimpiarBusqueda');
+        if (limpiar) limpiar.style.display = gcExpBusca.trim() !== '' ? '' : 'none';
+        if (gcExpBusca.trim() !== '') gcExpAbierta = null;
+        gcExpPintar();
+    } else {
+        gcFiltrar(texto);
+    }
+}
+
+function gcExpCarpeta(id) {
+    return GC_CARPETAS.find(function (c) { return Number(c.id) === Number(id); }) || null;
+}
+
+/* ---------- Pintar ---------- */
+function gcExpPintar() {
+    if (gcExpAbierta !== null && gcExpCarpeta(gcExpAbierta)) gcExpPintarCarpeta();
+    else { gcExpAbierta = null; gcExpPintarTodas(); }
+}
+
+/* Las personas ya elegidas de una carpeta, y cuántos puestos faltan. */
+function gcExpElegidas(c) { return (c.personas || []).filter(Boolean); }
+function gcExpFaltan(c) { return (c.personas || []).filter(function (p) { return !p; }).length; }
+
+function gcExpPintarTodas() {
+    const zona = document.getElementById('gcExpZona');
+    const busca = gcSinTildes(gcExpBusca);
+    document.getElementById('gcExpRuta').innerHTML = '<i class="fas fa-folder-tree"></i> Carpetas de compras';
+
+    if (!GC_CARPETAS.length) {
+        document.getElementById('gcExpCuenta').textContent = '';
+        zona.innerHTML =
+            '<div class="gc-exp-vacio">' +
+                '<i class="fas fa-folder-open"></i>' +
+                'Todavía no hay carpetas.<br>' +
+                (GC_PUEDE_EDITAR
+                    ? '<b>Arrastra aquí la carpeta COMPRAS FINALIZADAS</b> o aprieta ' +
+                      '<button type="button" class="btn yellow sm" onclick="gcExpElegirCarpetas()"><i class="fas fa-folder-plus"></i> Subir carpetas</button>'
+                    : '') +
+            '</div>';
+        return;
+    }
+
+    let visibles = 0;
+    const tiles = GC_CARPETAS.map(function (c) {
+        const elegidas = gcExpElegidas(c);
+        const faltan = gcExpFaltan(c);
+        let calzanArchivos = 0;
+        if (busca !== '') {
+            const deLaGente = elegidas.map(function (p) { return p.nombre + ' ' + p.detalle; }).join(' ');
+            const enCarpeta = gcSinTildes(c.nombre + ' ' + deLaGente + ' ' + (c.suelto || '')).indexOf(busca) !== -1;
+            calzanArchivos = c.archivos.filter(function (a) { return gcSinTildes(a.nombre).indexOf(busca) !== -1; }).length;
+            if (!enCarpeta && calzanArchivos === 0) return '';
+        }
+        visibles++;
+        /* Uno: su nombre (persona o sucursal). Varios: cuántas personas y cuántas
+           sucursales, y cuántos faltan por elegir. */
+        let quien;
+        if (c.cantidad === 1) {
+            quien = elegidas.length
+                ? '<span class="quien" title="' + gcEsc(elegidas[0].nombre + (elegidas[0].detalle ? ' · ' + elegidas[0].detalle : '')) + '">' +
+                  gcExpIconoPuesto(elegidas[0]) + ' ' + gcEsc(elegidas[0].nombre) + '</span>'
+                : '<span class="quien sin">sin asignar</span>';
+        } else {
+            const nSuc = elegidas.filter(function (p) { return p.tipo === 'sucursal'; }).length;
+            const nPer = elegidas.length - nSuc;
+            const partes = [];
+            if (nPer) partes.push(nPer + (nPer === 1 ? ' persona' : ' personas'));
+            if (nSuc) partes.push(nSuc + (nSuc === 1 ? ' sucursal' : ' sucursales'));
+            quien = (partes.length
+                    ? '<span class="quien" title="' + gcEsc(elegidas.map(function (p) { return p.nombre; }).join(', ')) + '"><i class="fas fa-users"></i> ' + partes.join(' · ') + '</span>'
+                    : '') +
+                    (faltan ? '<span class="quien sin">' + (faltan === c.cantidad ? 'sin asignar' : 'faltan ' + faltan) + '</span>' : '');
+        }
+        return '<button type="button" class="gc-exp-tile" onclick="gcExpAbrir(' + c.id + ')" title="' + gcEsc(c.nombre) + '">' +
+            '<i class="fas fa-folder"></i>' +
+            '<span class="nombre">' + gcEsc(c.nombre) + '</span>' +
+            quien +
+            gcExpMontoTile(c) +
+            '<span class="cuantos">' + c.archivos.length + (c.archivos.length === 1 ? ' archivo' : ' archivos') + '</span>' +
+            (calzanArchivos ? '<span class="calza">' + calzanArchivos + (calzanArchivos === 1 ? ' archivo coincide' : ' archivos coinciden') + '</span>' : '') +
+            '</button>';
+    }).join('');
+
+    document.getElementById('gcExpCuenta').textContent = visibles === GC_CARPETAS.length
+        ? GC_CARPETAS.length + (GC_CARPETAS.length === 1 ? ' carpeta' : ' carpetas')
+        : visibles + ' de ' + GC_CARPETAS.length + ' carpetas';
+
+    zona.innerHTML = visibles
+        ? '<div class="gc-exp-tiles">' + tiles + '</div>'
+        : '<p class="gc-exp-nada"><i class="fas fa-circle-info"></i> Ninguna carpeta calza con eso.</p>';
+}
+
+function gcExpAbrir(id) {
+    gcExpAbierta = Number(id);
+    gcExpPintar();
+    const sec = document.getElementById('gcPrincipal');
+    if (sec) sec.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+
+function gcExpVolver() {
+    gcExpAbierta = null;
+    gcExpPintar();
+}
+
+/* El ícono de cada archivo, según lo que es. */
+function gcExpIcono(nombre) {
+    const ext = (String(nombre).split('.').pop() || '').toLowerCase();
+    if (ext === 'pdf') return '<i class="fas fa-file-pdf ico-pdf"></i>';
+    if (['xlsx', 'xlsm', 'xls', 'csv'].indexOf(ext) !== -1) return '<i class="fas fa-file-excel ico-xls"></i>';
+    if (['docx', 'doc'].indexOf(ext) !== -1) return '<i class="fas fa-file-word ico-doc"></i>';
+    if (['jpg', 'jpeg', 'png', 'gif', 'webp'].indexOf(ext) !== -1) return '<i class="fas fa-file-image ico-otro"></i>';
+    if (['zip', 'rar', '7z'].indexOf(ext) !== -1) return '<i class="fas fa-file-zipper ico-otro"></i>';
+    if (['msg', 'eml'].indexOf(ext) !== -1) return '<i class="fas fa-envelope ico-otro"></i>';
+    return '<i class="fas fa-file-lines ico-otro"></i>';
+}
+
+function gcExpTamano(b) {
+    b = Number(b) || 0;
+    if (b < 1024) return b + ' B';
+    if (b < 1048576) return Math.round(b / 1024) + ' KB';
+    return (b / 1048576).toFixed(1).replace('.', ',') + ' MB';
+}
+
+function gcExpPintarCarpeta() {
+    const c = gcExpCarpeta(gcExpAbierta);
+    const zona = document.getElementById('gcExpZona');
+    document.getElementById('gcExpRuta').innerHTML =
+        '<button type="button" class="gc-exp-volver" onclick="gcExpVolver()"><i class="fas fa-arrow-left"></i> Todas las carpetas</button>' +
+        '<span class="gc-exp-sep">/</span> <span class="gc-exp-ruta-nombre">' + gcEsc(c.nombre) + '</span>';
+    document.getElementById('gcExpCuenta').textContent = c.archivos.length + (c.archivos.length === 1 ? ' archivo' : ' archivos');
+
+    /* El nombre va en grande, como título; quien puede editar lo cambia ahí
+       mismo (se ve como texto hasta que se pasa el mouse o se hace clic). */
+    const titulo = GC_PUEDE_EDITAR
+        ? '<input class="gc-exp-nombre" id="gcExpNombre" value="' + gcEsc(c.nombre) + '" maxlength="200"' +
+          ' title="Clic para cambiar el nombre de la carpeta" onchange="gcExpGuardar()">'
+        : '<h3 class="gc-exp-nombre">' + gcEsc(c.nombre) + '</h3>';
+    const sub = c.archivos.length + (c.archivos.length === 1 ? ' archivo' : ' archivos') +
+        (c.creada ? ' · creada el ' + gcFechaCorta(c.creada) : '');
+
+    const filas = c.archivos.map(function (a) {
+        return '<tr>' +
+            '<td><a href="descargar_gestion_compra.php?archivo=' + a.id + '" target="_blank" rel="noopener">' +
+                gcExpIcono(a.nombre) + ' <span>' + gcEsc(a.nombre) + '</span></a></td>' +
+            '<td class="der">' + gcExpTamano(a.bytes) + '</td>' +
+            '<td>' + gcEsc(gcFechaCorta(a.fecha)) + '</td>' +
+            (GC_PUEDE_EDITAR
+                ? '<td class="der"><button type="button" class="gc-exp-quitar" onclick="gcExpQuitarArchivo(' + a.id + ')" title="Mandar este archivo a la papelera">Quitar</button></td>'
+                : '') +
+            '</tr>';
+    }).join('');
+
+    zona.innerHTML =
+        '<div class="gc-exp-cab">' +
+            '<i class="fas fa-folder-open"></i>' +
+            '<div class="gc-exp-titulo">' + titulo +
+                '<span class="gc-exp-sub">' + gcEsc(sub) + ' <span class="gc-exp-guardado" id="gcExpGuardado"></span></span>' +
+            '</div>' +
+            (GC_PUEDE_EDITAR
+                ? '<div class="gc-exp-acciones">' +
+                    '<button type="button" class="btn yellow sm" onclick="gcExpElegirArchivos()"><i class="fas fa-file-circle-plus"></i> Agregar archivos</button>' +
+                    '<button type="button" class="btn red sm" onclick="gcExpBorrarCarpeta()"><i class="fas fa-trash"></i> Eliminar carpeta</button>' +
+                  '</div>'
+                : '') +
+        '</div>' +
+        gcExpBloquePersonas(c) +
+        gcExpBloqueValores(c) +
+        (c.archivos.length
+            ? '<table class="gc-exp-archivos"><thead><tr><th>Archivo</th><th class="der" style="width:90px">Tamaño</th>' +
+              '<th style="width:110px">Subido</th>' + (GC_PUEDE_EDITAR ? '<th style="width:80px"></th>' : '') + '</tr></thead>' +
+              '<tbody>' + filas + '</tbody></table>'
+            : '<p class="gc-exp-nada"><i class="fas fa-circle-info"></i> La carpeta está vacía.</p>') +
+        (GC_PUEDE_EDITAR ? '<p class="gc-exp-pista"><i class="fas fa-hand-pointer"></i> También puedes arrastrar archivos aquí para agregarlos a esta carpeta.</p>' : '');
+}
+
+/* ---------- El nombre de la carpeta ---------- */
+function gcExpGuardar() {
+    const c = gcExpCarpeta(gcExpAbierta);
+    if (!c) return;
+    const campo = document.getElementById('gcExpNombre');
+    const nombre = campo.value.trim();
+    if (nombre === '') { alert('La carpeta necesita un nombre.'); campo.value = c.nombre; return; }
+    if (nombre === c.nombre) return;
+
+    const d = new FormData();
+    d.append('accion', 'carp_renombrar');
+    d.append('id', String(c.id));
+    d.append('nombre', nombre);
+    gcExpPedir(d).then(function () {
+        c.nombre = nombre;
+        document.querySelector('#gcExpRuta .gc-exp-ruta-nombre').textContent = nombre;
+        gcExpGuardado();
+    }).catch(function (err) {
+        alert(err.message);
+        campo.value = c.nombre;
+    });
+}
+
+function gcExpGuardado() {
+    const aviso = document.getElementById('gcExpGuardado');
+    if (!aviso) return;
+    aviso.textContent = '✓ Guardado';
+    setTimeout(function () { aviso.textContent = ''; }, 2500);
+}
+
+/* ---------- Las personas de la compra: se eligen de los usuarios activos ----------
+   No es texto libre: cada persona se elige del maestro y queda enlazada a su
+   RUT. Por eso después, en la ficha de cada una en Usuarios (y en su Vista
+   Conectada), aparece esta compra. Una compra puede ser para varias personas:
+   se dice cuántas y aparece un puesto por cada una. */
+let gcExpPersonaMarcada = -1;
+let gcExpPuestoAbierto = -1;
+
+function gcExpBloquePersonas(c) {
+    const faltan = gcExpFaltan(c);
+    const estado = faltan
+        ? '<span class="gc-exp-faltan">' + (faltan === c.cantidad ? 'sin asignar' : 'faltan ' + faltan) + '</span>'
+        : '<span class="gc-exp-completa"><i class="fas fa-check"></i> completa</span>';
+    /* El número con − y +: cuántas personas son. Escribirlo también sirve. */
+    const cantidad = GC_PUEDE_EDITAR
+        ? '<div class="gc-exp-stepper" title="¿Para cuántas personas o sucursales es esta compra?">' +
+              '<button type="button" onclick="gcExpCantidadPaso(-1)" aria-label="Una persona menos">−</button>' +
+              '<input type="number" id="gcExpCantidad" min="1" max="60" value="' + c.cantidad + '" onchange="gcExpCantidad(this)">' +
+              '<button type="button" onclick="gcExpCantidadPaso(1)" aria-label="Una persona más">+</button>' +
+          '</div>'
+        : '<b class="gc-exp-pregunta">' + c.cantidad + '</b>';
+    const puestos = c.personas.map(function (p, i) {
+        return '<div class="gc-exp-puesto"><span class="gc-exp-puesto-n">' + (i + 1) + '</span>' +
+            (GC_PUEDE_EDITAR
+                ? gcExpSelectorPersona(c, i)
+                : '<span class="gc-exp-persona-fija">' + (p ? '<b>' + gcEsc(p.nombre) + '</b>' + (p.detalle ? '<small>' + gcEsc(p.detalle) + '</small>' : '') : '<em>sin asignar</em>') + '</span>') +
+            '</div>';
+    }).join('');
+    return '<div class="gc-exp-personas" id="gcExpPersonas">' +
+        '<div class="gc-exp-personas-titulo"><span class="gc-exp-personas-rotulo"><i class="fas fa-users"></i> Para quién es la compra</span>' +
+            cantidad + estado +
+        '</div>' +
+        '<div class="gc-exp-personas-grilla">' + puestos + '</div>' +
+    '</div>';
+}
+
+/* − y +: cambian el número y guardan igual que escribirlo. */
+function gcExpCantidadPaso(paso) {
+    const campo = document.getElementById('gcExpCantidad');
+    if (!campo) return;
+    campo.value = Math.max(1, Math.min(60, (parseInt(campo.value, 10) || 1) + paso));
+    gcExpCantidad(campo);
+}
+
+function gcExpRepintarPersonas(c) {
+    const caja = document.getElementById('gcExpPersonas');
+    if (caja) caja.outerHTML = gcExpBloquePersonas(c);
+}
+
+/* El ícono de un puesto: un edificio si es sucursal, una persona si no. */
+function gcExpIconoPuesto(p) {
+    return p && p.tipo === 'sucursal' ? '<i class="fas fa-building"></i>' : '<i class="fas fa-user"></i>';
+}
+
+function gcExpSelectorPersona(c, i) {
+    const p = c.personas[i];
+    /* Lo que se escribió a mano antes del enlace y no calzó con nadie: queda como
+       pista en la persona 1. */
+    const suelto = (i === 0 && !p && c.suelto) ? c.suelto : '';
+    const elegida = p
+        ? '<span class="gc-exp-persona-nombre">' + gcEsc(p.nombre) + '</span>' + (p.detalle ? '<small>' + gcEsc(p.detalle) + '</small>' : '')
+        : (suelto
+            ? '<span class="gc-exp-persona-nombre gc-exp-persona-suelta">' + gcEsc(suelto) + '</span><small>No está enlazado: elige a la persona</small>'
+            : '<span class="gc-exp-persona-nombre gc-exp-persona-vacia">Elegir persona o sucursal…</span>');
+    return '<div class="gc-exp-persona" id="gcExpPersona' + i + '">' +
+        '<button type="button" class="gc-exp-persona-actual" onclick="gcExpPersonaAbrir(' + i + ')">' +
+            gcExpIconoPuesto(p) + '<span class="gc-exp-persona-texto">' + elegida + '</span><i class="fas fa-chevron-down"></i>' +
+        '</button>' +
+        '<div class="gc-exp-persona-lista" id="gcExpPersonaLista' + i + '" hidden>' +
+            '<input type="search" class="form-control" id="gcExpPersonaBusca' + i + '" placeholder="Escribe una sucursal o el nombre de una persona…"' +
+            ' autocomplete="off" oninput="gcExpPersonaFiltrar(' + i + ')" onkeydown="gcExpPersonaTecla(event, ' + i + ')">' +
+            '<div class="gc-exp-persona-opciones" id="gcExpPersonaOpciones' + i + '"></div>' +
+        '</div>' +
+    '</div>';
+}
+
+function gcExpPersonaAbrir(i) {
+    const abierto = gcExpPuestoAbierto;
+    gcExpPersonaCerrar();
+    if (abierto === i) return;
+    const lista = document.getElementById('gcExpPersonaLista' + i);
+    if (!lista) return;
+    lista.hidden = false;
+    gcExpPuestoAbierto = i;
+    const busca = document.getElementById('gcExpPersonaBusca' + i);
+    busca.value = '';
+    gcExpPersonaFiltrar(i);
+    busca.focus();
+}
+
+function gcExpPersonaCerrar() {
+    if (gcExpPuestoAbierto < 0) return;
+    const lista = document.getElementById('gcExpPersonaLista' + gcExpPuestoAbierto);
+    if (lista) lista.hidden = true;
+    gcExpPuestoAbierto = -1;
+}
+
+/* Primero los que empiezan con lo escrito, después los que lo contienen en el
+   nombre, el cargo, el área o la sucursal. Los que ya están en otro puesto de
+   la misma compra salen apagados: una persona va una sola vez. */
+function gcExpPersonaFiltrar(i) {
+    const c = gcExpCarpeta(gcExpAbierta);
+    if (!c) return;
+    const busca = gcSinTildes(document.getElementById('gcExpPersonaBusca' + i).value);
+    const enOtro = {};
+    c.personas.forEach(function (p, j) { if (p && p.rut && j !== i) enOtro[p.rut] = j + 1; });
+    /* Las sucursales que calzan con lo escrito, arriba. Se pueden repetir. */
+    const sucursales = GC_SUCURSALES.filter(function (s) { return busca === '' || gcSinTildes(s).indexOf(busca) !== -1; });
+    const empiezan = [], contienen = [];
+    GC_ACTIVOS.forEach(function (p) {
+        const nombre = gcSinTildes(p.nombre);
+        if (busca === '' || nombre.indexOf(busca) === 0) empiezan.push(p);
+        else if ((nombre + ' ' + gcSinTildes(p.detalle)).indexOf(busca) !== -1) contienen.push(p);
+    });
+    const halladas = empiezan.concat(contienen);
+    const tope = 150;
+    const actual = c.personas[i];
+    let html = actual ? '<button type="button" class="gc-exp-persona-quitar" data-rut="" data-sucursal="" onclick="gcExpAsignar(' + i + ', \'\', \'\')">' +
+                        '<i class="fas fa-user-slash"></i> Dejar sin asignar</button>' : '';
+    if (sucursales.length) {
+        html += '<div class="gc-exp-persona-grupo"><i class="fas fa-building"></i> Sucursales</div>' +
+            sucursales.map(function (s) {
+                const esta = actual && actual.tipo === 'sucursal' && actual.sucursal === s;
+                return '<button type="button" class="gc-exp-opcion-sucursal' + (esta ? ' actual' : '') + '" data-rut="" data-sucursal="' + gcEsc(s) + '"' +
+                       ' onclick="gcExpAsignar(' + i + ', \'\', this.dataset.sucursal)"><b>' + gcEsc(s) + '</b><small>Sucursal</small></button>';
+            }).join('');
+    }
+    if (halladas.length) html += '<div class="gc-exp-persona-grupo"><i class="fas fa-user"></i> Personas</div>';
+    html += halladas.slice(0, tope).map(function (p) {
+        const usada = enOtro[p.rut];
+        const esta = actual && String(actual.rut) === String(p.rut);
+        return '<button type="button" class="' + (esta ? 'actual' : '') + (usada ? ' usada' : '') + '" data-rut="' + gcEsc(p.rut) + '" data-sucursal=""' +
+               (usada ? ' disabled title="Ya está como persona ' + usada + '"' : ' onclick="gcExpAsignar(' + i + ', this.dataset.rut, \'\')"') + '>' +
+               '<b>' + gcEsc(p.nombre) + '</b>' +
+               '<small>' + gcEsc(p.detalle) + (usada ? ' · ya está como persona ' + usada : '') + '</small></button>';
+    }).join('');
+    if (!halladas.length && !sucursales.length) html += '<div class="gc-exp-persona-nada">No hay ninguna sucursal ni persona activa con ese nombre.</div>';
+    else if (halladas.length > tope) html += '<div class="gc-exp-persona-nada">Hay ' + (halladas.length - tope) + ' más: escribe para acotar.</div>';
+    document.getElementById('gcExpPersonaOpciones' + i).innerHTML = html;
+    gcExpPersonaMarcada = -1;
+}
+
+/* Flechas para recorrer, Enter para elegir, Esc para cerrar. */
+function gcExpPersonaTecla(e, i) {
+    const opciones = Array.from(document.querySelectorAll('#gcExpPersonaOpciones' + i + ' button:not([disabled])'));
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); gcExpPersonaCerrar(); return; }
+    if (!opciones.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        gcExpPersonaMarcada += e.key === 'ArrowDown' ? 1 : -1;
+        if (gcExpPersonaMarcada < 0) gcExpPersonaMarcada = opciones.length - 1;
+        if (gcExpPersonaMarcada >= opciones.length) gcExpPersonaMarcada = 0;
+        opciones.forEach(function (o, k) { o.classList.toggle('marcado', k === gcExpPersonaMarcada); });
+        opciones[gcExpPersonaMarcada].scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+        e.preventDefault();
+        const o = opciones[gcExpPersonaMarcada >= 0 ? gcExpPersonaMarcada : (opciones[0].classList.contains('gc-exp-persona-quitar') && opciones[1] ? 1 : 0)];
+        if (o) gcExpAsignar(i, o.dataset.rut || '', o.dataset.sucursal || '');
+    }
+}
+
+function gcExpAsignar(i, rut, sucursal) {
+    const c = gcExpCarpeta(gcExpAbierta);
+    if (!c) return;
+    gcExpPersonaCerrar();
+    const d = new FormData();
+    d.append('accion', 'carp_persona');
+    d.append('id', String(c.id));
+    d.append('posicion', String(i));
+    d.append('rut', String(rut || ''));
+    d.append('sucursal', String(sucursal || ''));
+    gcExpPedir(d).then(function (r) {
+        c.personas[i] = (r.persona.rut || r.persona.sucursal) ? r.persona : null;
+        if (i === 0 && r.persona.rut) c.suelto = '';
+        gcExpRepintarPersonas(c);
+        gcExpGuardado();
+    }).catch(function (err) { alert(err.message); });
+}
+
+/* Cambiar para cuántas personas es. Si se baja y en los puestos que sobran hay
+   gente, se pregunta antes: esas personas dejan de estar en la compra. */
+function gcExpCantidad(campo) {
+    const c = gcExpCarpeta(gcExpAbierta);
+    if (!c) return;
+    let n = parseInt(campo.value, 10);
+    if (!n || n < 1) n = 1;
+    if (n > 60) n = 60;
+    campo.value = n;
+    if (n === c.cantidad) return;
+    const salen = c.personas.slice(n).filter(Boolean);
+    if (salen.length && !confirm('Al dejarla para ' + n + (n === 1 ? ' persona' : ' personas') + ' salen de la compra:\n\n' +
+            salen.map(function (p) { return '· ' + p.nombre; }).join('\n') + '\n\n¿Seguir?')) {
+        campo.value = c.cantidad;
+        return;
+    }
+    const d = new FormData();
+    d.append('accion', 'carp_cantidad');
+    d.append('id', String(c.id));
+    d.append('cantidad', String(n));
+    gcExpPedir(d).then(function (r) {
+        const antes = c.personas;
+        c.cantidad = r.cantidad;
+        c.personas = [];
+        for (let k = 0; k < r.cantidad; k++) c.personas.push(antes[k] || null);
+        gcExpRepintarPersonas(c);
+        gcExpGuardado();
+    }).catch(function (err) { alert(err.message); campo.value = c.cantidad; });
+}
+
+/* Un clic afuera cierra la lista abierta. */
+document.addEventListener('click', function (e) {
+    if (gcExpPuestoAbierto < 0) return;
+    const caja = document.getElementById('gcExpPersona' + gcExpPuestoAbierto);
+    if (caja && !caja.contains(e.target)) gcExpPersonaCerrar();
+});
+
+function gcExpQuitarArchivo(idArchivo) {
+    const c = gcExpCarpeta(gcExpAbierta);
+    const a = c && c.archivos.find(function (x) { return Number(x.id) === Number(idArchivo); });
+    if (!a || !confirm('¿Mandar "' + a.nombre + '" a la papelera?\n\nSe puede recuperar desde la Papelera.')) return;
+    const d = new FormData();
+    d.append('accion', 'carp_quitar_archivo');
+    d.append('id', String(idArchivo));
+    gcExpPedir(d).then(function (r) {
+        c.archivos = c.archivos.filter(function (x) { return Number(x.id) !== Number(idArchivo); });
+        if (r && r.valores) Object.assign(c, r.valores);
+        gcExpPintar();
+    }).catch(function (err) { alert(err.message); });
+}
+
+/* =========================================================
+   CUÁNDO Y CUÁNTO: LA FECHA Y EL MONTO DE LA COMPRA
+   Se leen solos de la factura en PDF de la carpeta. Si no hay una legible (una
+   OC escaneada, una boleta), se escriben a mano en la caja "Compra".
+   ========================================================= */
+function gcPesosCl(n) {
+    if (n === null || n === undefined || n === '') return '';
+    return '$ ' + Math.round(Number(n)).toLocaleString('es-CL');
+}
+const GC_MESES_NOMBRE = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+function gcMesCorto(fecha) {
+    const m = /^(\d{4})-(\d{2})/.exec(String(fecha || ''));
+    return m ? GC_MESES_NOMBRE[Number(m[2]) - 1].substring(0, 3) + ' ' + m[1] : '';
+}
+
+/* En la grilla: el neto y el mes, o "sin monto". */
+function gcExpMontoTile(c) {
+    if (c.neto) return '<span class="monto" title="Neto según ' + (c.origen === 'mano' ? 'lo escrito a mano' : 'la factura') + '">' +
+                       gcPesosCl(c.neto) + (c.fecha_compra ? ' · ' + gcMesCorto(c.fecha_compra) : '') + '</span>';
+    return '<span class="quien sin" title="No hay factura legible: ábrela y escribe la fecha y el monto">sin monto</span>';
+}
+
+function gcExpBloqueValores(c) {
+    const origen = c.origen === 'factura'
+        ? '<span class="gc-val-origen ok"><i class="fas fa-file-invoice-dollar"></i> Leído de la factura' + (c.facturas ? ' N° ' + gcEsc(c.facturas) : '') + '</span>'
+        : (c.origen === 'mano'
+            ? '<span class="gc-val-origen mano"><i class="fas fa-pen"></i> Escrito a mano' +
+              (GC_PUEDE_EDITAR ? ' · <button type="button" onclick="gcExpLeerFactura()">volver a leer la factura</button>' : '') + '</span>'
+            : '<span class="gc-val-origen falta"><i class="fas fa-circle-exclamation"></i> No hay factura legible: escribe la fecha y el monto neto</span>');
+    const iva = (c.neto && c.total) ? c.total - c.neto : null;
+    if (!GC_PUEDE_EDITAR) {
+        return '<div class="gc-val"><div class="gc-val-titulo"><span><i class="fas fa-receipt"></i> Compra</span>' + origen + '</div>' +
+            '<div class="gc-val-fila"><div><small>Fecha</small><b>' + gcEsc(c.fecha_compra ? gcFechaCorta(c.fecha_compra) : '—') + '</b></div>' +
+            '<div><small>Proveedor</small><b>' + gcEsc(c.proveedor || '—') + '</b></div>' +
+            '<div><small>N° OC</small><b>' + gcEsc(c.oc || '—') + '</b></div>' +
+            '<div><small>Neto</small><b>' + (gcPesosCl(c.neto) || '—') + '</b></div>' +
+            '<div><small>Total</small><b>' + (gcPesosCl(c.total) || '—') + '</b></div></div></div>';
+    }
+    return '<div class="gc-val">' +
+        '<div class="gc-val-titulo"><span><i class="fas fa-receipt"></i> Compra</span>' + origen + '</div>' +
+        '<div class="gc-val-fila">' +
+            '<label><small>Fecha de compra</small><input type="date" id="gcValFecha" value="' + gcEsc(c.fecha_compra || '') + '" onchange="gcExpGuardarValores()"></label>' +
+            '<label class="ancho"><small>Proveedor</small><input type="text" id="gcValProveedor" value="' + gcEsc(c.proveedor || '') + '" maxlength="150" onchange="gcExpGuardarValores()"></label>' +
+            '<label title="' + (c.oc_mano ? 'Escrito a mano. Bórralo para volver a sacarlo de los archivos.' : 'Sacado del nombre de los archivos o de la factura') + '"><small>N° OC' + (c.oc_mano ? ' (a mano)' : '') + '</small>' +
+                '<input type="text" id="gcValOc" value="' + gcEsc(c.oc || '') + '" maxlength="100" placeholder="Ej: 124535" onchange="gcExpGuardarOc()"></label>' +
+            '<label><small>Neto</small><input type="text" id="gcValNeto" inputmode="numeric" value="' + gcEsc(c.neto ? Math.round(c.neto).toLocaleString('es-CL') : '') + '" placeholder="Ej: 50.700" onchange="gcExpGuardarValores()"></label>' +
+            '<div class="gc-val-dato"><small>IVA</small><b>' + (gcPesosCl(iva) || '—') + '</b></div>' +
+            '<div class="gc-val-dato"><small>Total</small><b>' + (gcPesosCl(c.total) || '—') + '</b></div>' +
+        '</div>' +
+    '</div>';
+}
+
+/* Lo escrito queda como "a mano" y ya no lo pisa la factura. */
+function gcExpGuardarValores() {
+    const c = gcExpCarpeta(gcExpAbierta);
+    if (!c) return;
+    const d = new FormData();
+    d.append('accion', 'carp_valores');
+    d.append('id', String(c.id));
+    d.append('fecha', document.getElementById('gcValFecha').value);
+    d.append('neto', document.getElementById('gcValNeto').value);
+    d.append('proveedor', document.getElementById('gcValProveedor').value);
+    gcExpPedir(d).then(function (r) {
+        Object.assign(c, r.valores || {});
+        gcExpPintar();
+        gcExpGuardado();
+    }).catch(function (err) { alert(err.message); });
+}
+
+/* El N° de OC a mano; vacío vuelve a sacarlo de los archivos. */
+function gcExpGuardarOc() {
+    const c = gcExpCarpeta(gcExpAbierta);
+    if (!c) return;
+    const d = new FormData();
+    d.append('accion', 'carp_oc');
+    d.append('id', String(c.id));
+    d.append('oc', document.getElementById('gcValOc').value);
+    gcExpPedir(d).then(function (r) {
+        Object.assign(c, r.valores || {});
+        gcExpPintar();
+        gcExpGuardado();
+    }).catch(function (err) { alert(err.message); });
+}
+
+/* Borra lo escrito a mano y vuelve a sacar la fecha y el monto de la factura. */
+function gcExpLeerFactura() {
+    const c = gcExpCarpeta(gcExpAbierta);
+    if (!c || !confirm('¿Borrar lo escrito a mano y volver a leer la fecha y el monto de la factura?')) return;
+    const d = new FormData();
+    d.append('accion', 'carp_valores');
+    d.append('id', String(c.id));
+    gcExpPedir(d).then(function (r) {
+        Object.assign(c, r.valores || {});
+        gcExpPintar();
+    }).catch(function (err) { alert(err.message); });
+}
+
+/* =========================================================
+   EL INFORME DEL MES
+   Se elige el mes y se baja el Excel. Antes de bajarlo se ve cuántas compras
+   son, el total, y qué carpetas no entran por no tener fecha.
+   ========================================================= */
+function gcInformeAbrir() {
+    let v = document.getElementById('gcInforme');
+    if (!v) {
+        v = document.createElement('div');
+        v.id = 'gcInforme';
+        v.className = 'gc-inf-fondo';
+        v.innerHTML =
+            '<div class="gc-inf-ventana" role="dialog" aria-label="Informe del mes">' +
+                '<div class="gc-inf-cab"><h3><i class="fas fa-file-excel"></i> Informe del mes</h3>' +
+                    '<button type="button" class="gc-inf-cerrar" onclick="gcInformeCerrar()" title="Cerrar">&times;</button></div>' +
+                '<div class="gc-inf-cuerpo">' +
+                    '<label><small>Mes</small><select id="gcInfMes" onchange="gcInformeResumen()"></select></label>' +
+                    '<div id="gcInfResumen"></div>' +
+                '</div>' +
+                '<div class="gc-inf-pie"><button type="button" class="btn gray sm" onclick="gcInformeCerrar()">Cancelar</button>' +
+                    '<a class="btn yellow sm" id="gcInfBajar" href="#"><i class="fas fa-download"></i> Descargar Excel</a></div>' +
+            '</div>';
+        v.addEventListener('click', function (e) { if (e.target === v) gcInformeCerrar(); });
+        document.body.appendChild(v);
+    }
+    /* Los meses con compras, del más nuevo al más viejo; y el mes en curso aunque
+       todavía no tenga, que es el que se saca a fin de mes. */
+    const meses = {};
+    const hoy = new Date();
+    meses[hoy.getFullYear() + '-' + String(hoy.getMonth() + 1).padStart(2, '0')] = true;
+    GC_CARPETAS.forEach(function (c) { if (c.fecha_compra) meses[String(c.fecha_compra).substring(0, 7)] = true; });
+    const lista = Object.keys(meses).sort().reverse();
+    const sel = document.getElementById('gcInfMes');
+    sel.innerHTML = lista.map(function (m) {
+        const n = GC_CARPETAS.filter(function (c) { return String(c.fecha_compra || '').substring(0, 7) === m; }).length;
+        const etiqueta = GC_MESES_NOMBRE[Number(m.substring(5, 7)) - 1] + ' ' + m.substring(0, 4);
+        return '<option value="' + m + '">' + etiqueta.charAt(0).toUpperCase() + etiqueta.substring(1) + ' · ' + n + (n === 1 ? ' compra' : ' compras') + '</option>';
+    }).join('');
+    gcInformeResumen();
+    v.classList.add('abierto');
+}
+function gcInformeCerrar() {
+    const v = document.getElementById('gcInforme');
+    if (v) v.classList.remove('abierto');
+}
+function gcInformeResumen() {
+    const m = document.getElementById('gcInfMes').value;
+    const delMes = GC_CARPETAS.filter(function (c) { return String(c.fecha_compra || '').substring(0, 7) === m; });
+    const neto = delMes.reduce(function (s, c) { return s + (Number(c.neto) || 0); }, 0);
+    const total = delMes.reduce(function (s, c) { return s + (Number(c.total) || 0); }, 0);
+    const sinFecha = GC_CARPETAS.filter(function (c) { return !c.fecha_compra; });
+    document.getElementById('gcInfResumen').innerHTML =
+        '<div class="gc-inf-cifras"><div><small>Compras</small><b>' + delMes.length + '</b></div>' +
+        '<div><small>Neto</small><b>' + (gcPesosCl(neto) || '$ 0') + '</b></div>' +
+        '<div><small>Total con IVA</small><b>' + (gcPesosCl(total) || '$ 0') + '</b></div></div>' +
+        (sinFecha.length
+            ? '<p class="gc-inf-aviso"><i class="fas fa-circle-exclamation"></i> No entran porque no tienen fecha (no hay factura legible): <b>' +
+              sinFecha.map(function (c) { return gcEsc(c.nombre); }).join(', ') + '</b>. Ábrelas y escribe la fecha y el monto.</p>'
+            : '');
+    document.getElementById('gcInfBajar').href = 'gestion_compras.php?informe_mes=' + encodeURIComponent(m);
+}
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') gcInformeCerrar(); });
+
+function gcExpBorrarCarpeta() {
+    const c = gcExpCarpeta(gcExpAbierta);
+    if (!c) return;
+    if (!confirm('¿Mandar la carpeta "' + c.nombre + '" y sus ' + c.archivos.length + ' archivo(s) a la papelera?\n\nSe puede recuperar desde la Papelera.')) return;
+    const d = new FormData();
+    d.append('accion', 'carp_borrar');
+    d.append('id', String(c.id));
+    gcExpPedir(d).then(function () {
+        GC_CARPETAS = GC_CARPETAS.filter(function (x) { return Number(x.id) !== Number(c.id); });
+        gcExpAbierta = null;
+        gcExpPintar();
+    }).catch(function (err) { alert(err.message); });
+}
+
+/* ---------- Hablar con el servidor ---------- */
+function gcExpPedir(datos) {
+    return fetch('gestion_compras.php', { method: 'POST', body: datos, credentials: 'same-origin' })
+        .then(function (r) {
+            return r.text().then(function (t) {
+                let j = null;
+                try { j = JSON.parse(t); } catch (e) { /* abajo */ }
+                if (!j) throw new Error(r.status === 403 ? 'No tienes permisos para esto.' : 'El servidor no respondió bien.');
+                if (!j.ok) throw new Error(j.error || 'No se pudo.');
+                return j;
+            });
+        });
+}
+
+/* ---------- Subir: con el botón o arrastrando ---------- */
+function gcExpElegirCarpetas() {
+    if (gcExpSubiendo) return;
+    if (gcVistaActual !== 'carpetas') gcVista('carpetas');
+    document.getElementById('gcExpInputCarpetas').click();
+}
+
+function gcExpElegirArchivos() {
+    if (gcExpSubiendo) return;
+    document.getElementById('gcExpInputArchivos').click();
+}
+
+function gcExpDesdeInput(input, enCarpeta) {
+    const lista = Array.from(input.files || []).map(function (f) {
+        return { file: f, ruta: f.webkitRelativePath || f.name };
+    });
+    input.value = '';
+    if (!lista.length) return;
+    if (enCarpeta) gcExpSubir([{ id: gcExpAbierta, nombre: gcExpCarpeta(gcExpAbierta).nombre, files: lista.map(function (x) { return x.file; }) }]);
+    else gcExpSubirLista(lista);
+}
+
+/* Cada subcarpeta de la elegida es una carpeta. Si se eligió una sola compra,
+   esa es la carpeta. */
+function gcExpSubirLista(lista) {
+    lista = lista.filter(function (x) { return !GC_EXP_IGNORAR.test(x.file.name); });
+    const partes = lista.map(function (x) { return x.ruta.split('/').filter(Boolean); });
+    if (!lista.length) return;
+    if (partes.every(function (p) { return p.length === 1; })) {
+        gcExpAviso('mal', 'Eso son archivos sueltos. Para guardarlos, abre primero la carpeta donde van (o crea la carpeta en el computador y súbela entera).');
+        return;
+    }
+    const raiz = partes[0][0];
+    const contenedora = partes.every(function (p) { return p[0] === raiz; }) && partes.some(function (p) { return p.length >= 3; });
+
+    const grupos = {};
+    lista.forEach(function (x, i) {
+        const p = partes[i];
+        if (p.length === 1) return;   // suelto al lado de otras carpetas: no se sabe dónde va
+        const nombre = contenedora ? (p.length >= 3 ? p[1] : raiz) : p[0];
+        (grupos[nombre] = grupos[nombre] || []).push(x.file);
+    });
+    gcExpSubir(Object.keys(grupos).sort(function (a, b) { return a.localeCompare(b, 'es'); })
+        .map(function (n) { return { id: null, nombre: n, files: grupos[n] }; }));
+}
+
+(function () {
+    const zona = document.getElementById('gcExp');
+    if (!zona || !GC_PUEDE_EDITAR) return;
+    let dentro = 0;
+    zona.addEventListener('dragenter', function (e) {
+        if (!e.dataTransfer || Array.from(e.dataTransfer.types || []).indexOf('Files') === -1) return;
+        e.preventDefault(); dentro++; zona.classList.add('encima');
+    });
+    zona.addEventListener('dragover', function (e) {
+        if (!e.dataTransfer || Array.from(e.dataTransfer.types || []).indexOf('Files') === -1) return;
+        e.preventDefault();
+    });
+    zona.addEventListener('dragleave', function () { if (--dentro <= 0) { dentro = 0; zona.classList.remove('encima'); } });
+    zona.addEventListener('drop', function (e) {
+        e.preventDefault();
+        dentro = 0;
+        zona.classList.remove('encima');
+        if (gcExpSubiendo) return;
+        /* Las entradas se toman ya: después del primer await el navegador las borra. */
+        const entradas = Array.from(e.dataTransfer.items || [])
+            .map(function (it) { return it.webkitGetAsEntry ? it.webkitGetAsEntry() : null; })
+            .filter(Boolean);
+        const lista = [];
+        Promise.all(entradas.map(function (en) { return gcExpRecorrer(en, '', lista); })).then(function () {
+            if (!lista.length) return;
+            if (gcExpAbierta !== null) {
+                /* Dentro de una carpeta abierta, todo lo que se suelta va a ella. */
+                gcExpSubir([{ id: gcExpAbierta, nombre: gcExpCarpeta(gcExpAbierta).nombre,
+                              files: lista.map(function (x) { return x.file; }).filter(function (f) { return !GC_EXP_IGNORAR.test(f.name); }) }]);
+            } else {
+                gcExpSubirLista(lista);
+            }
+        }).catch(function () { gcExpAviso('mal', 'No se pudo leer lo que soltaste. Prueba con el botón "Subir carpetas".'); });
+    });
+})();
+
+/* Recorre una carpeta arrastrada; readEntries entrega de a lotes. */
+function gcExpRecorrer(entrada, ruta, salida) {
+    if (entrada.isFile) {
+        return new Promise(function (ok, mal) { entrada.file(ok, mal); })
+            .then(function (f) { salida.push({ file: f, ruta: ruta + f.name }); });
+    }
+    if (!entrada.isDirectory) return Promise.resolve();
+    const lector = entrada.createReader();
+    const base = ruta + entrada.name + '/';
+    const leerLote = function () {
+        return new Promise(function (ok, mal) { lector.readEntries(ok, mal); }).then(function (lote) {
+            if (!lote.length) return;
+            return lote.reduce(function (p, e) {
+                return p.then(function () { return gcExpRecorrer(e, base, salida); });
+            }, Promise.resolve()).then(leerLote);
+        });
+    };
+    return leerLote();
+}
+
+function gcExpAviso(clase, html) {
+    const caja = document.getElementById('gcExpAviso');
+    caja.className = 'gc-exp-aviso ' + clase;
+    caja.innerHTML = html + ' <button type="button" class="gc-exp-cerrar-aviso" onclick="this.parentNode.hidden=true" title="Cerrar">&times;</button>';
+    caja.hidden = false;
+}
+
+function gcExpProgreso(hecho, total, texto) {
+    const caja = document.getElementById('gcExpProgreso');
+    caja.hidden = false;
+    document.getElementById('gcExpBarra').style.width = (total ? Math.round(hecho * 100 / total) : 0) + '%';
+    document.getElementById('gcExpProgresoTxt').textContent = texto;
+}
+
+/*
+   Sube los grupos de a un archivo por vez. Antes de mandar cada uno se mira su
+   huella: si la carpeta ya tiene ese mismo contenido, no se manda.
+*/
+function gcExpSubir(grupos) {
+    grupos = grupos.filter(function (g) { return g.files.length; });
+    if (!grupos.length || gcExpSubiendo) return;
+    gcExpSubiendo = true;
+    document.getElementById('gcExpAviso').hidden = true;
+
+    const total = grupos.reduce(function (s, g) { return s + g.files.length; }, 0);
+    let hecho = 0, nuevos = 0, yaEstaban = 0, carpetasNuevas = 0;
+    const errores = [];
+
+    gcExpProgreso(0, total, 'Preparando ' + total + ' archivos…');
+
+    grupos.reduce(function (cadena, g) {
+        return cadena.then(function () {
+            /* La carpeta: la que se abrió, la que tiene ese nombre, o una nueva. */
+            const existente = g.id ? gcExpCarpeta(g.id)
+                : GC_CARPETAS.find(function (c) { return c.nombre.trim().toLowerCase() === g.nombre.trim().toLowerCase(); });
+            const huellas = {};
+            (existente ? existente.archivos : []).forEach(function (a) { if (a.sha1) huellas[a.sha1] = true; });
+
+            const abrir = existente ? Promise.resolve(existente.id) : (function () {
+                const d = new FormData();
+                d.append('accion', 'carp_abrir');
+                d.append('nombre', g.nombre);
+                return gcExpPedir(d).then(function (r) { if (r.nueva) carpetasNuevas++; return r.id; });
+            })();
+
+            return abrir.then(function (idCarpeta) {
+                return g.files.reduce(function (p, f) {
+                    return p.then(function () {
+                        gcExpProgreso(hecho, total, 'Subiendo ' + (hecho + 1) + ' de ' + total + ' · ' + g.nombre + ' / ' + f.name);
+                        return gcExpHuella(f).then(function (h) {
+                            if (h && huellas[h]) { yaEstaban++; return; }
+                            const d = new FormData();
+                            d.append('accion', 'carp_subir');
+                            d.append('id', String(idCarpeta));
+                            d.append('archivo', f, f.name);
+                            return gcExpPedir(d).then(function (r) {
+                                if (r.estado === 'ya_estaba') yaEstaban++; else nuevos++;
+                                if (h) huellas[h] = true;
+                            });
+                        }).catch(function (err) {
+                            errores.push(g.nombre + ' / ' + f.name + ': ' + err.message);
+                        }).then(function () { hecho++; });
+                    });
+                }, Promise.resolve());
+            }).catch(function (err) {
+                errores.push(g.nombre + ': ' + err.message);
+                hecho += g.files.length;
+            });
+        });
+    }, Promise.resolve()).then(function () {
+        gcExpProgreso(total, total, 'Actualizando…');
+        const d = new FormData();
+        d.append('accion', 'carp_listar');
+        return gcExpPedir(d).then(function (r) { GC_CARPETAS = r.carpetas || []; }).catch(function () { /* se ve al recargar */ });
+    }).then(function () {
+        gcExpSubiendo = false;
+        document.getElementById('gcExpProgreso').hidden = true;
+        gcExpPintar();
+        let txt = '<i class="fas fa-check"></i> Listo: ' + grupos.length + (grupos.length === 1 ? ' carpeta' : ' carpetas') +
+                  (carpetasNuevas ? ' (' + carpetasNuevas + (carpetasNuevas === 1 ? ' nueva' : ' nuevas') + ')' : '') +
+                  ' · ' + nuevos + (nuevos === 1 ? ' archivo guardado' : ' archivos guardados') +
+                  (yaEstaban ? ' · ' + yaEstaban + ' ya estaban' : '') + '.';
+        if (errores.length) {
+            gcExpAviso('mal', txt + '<br><b>' + errores.length + ' no se pudieron subir:</b><br>' + errores.map(gcEsc).join('<br>'));
+        } else {
+            gcExpAviso('bien', txt);
+        }
+    });
+}
+
+/* La huella sha1 de un archivo. El navegador la calcula solo en una página
+   segura (https o localhost); entrando por la IP del servidor no la ofrece y se
+   calcula a mano. */
+function gcExpHuella(file) {
+    return file.arrayBuffer().then(function (buf) {
+        if (window.crypto && crypto.subtle && crypto.subtle.digest) {
+            return crypto.subtle.digest('SHA-1', buf).then(function (h) {
+                return Array.from(new Uint8Array(h)).map(function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+            });
+        }
+        return gcSha1(buf);
+    }).catch(function () { return ''; });
+}
+
+function gcSha1(buffer) {
+    const bytes = new Uint8Array(buffer);
+    const len = bytes.length;
+    const nPalabras = (((len + 8) >> 6) + 1) * 16;
+    const w = new Int32Array(nPalabras);
+    for (let i = 0; i < len; i++) w[i >> 2] |= bytes[i] << (24 - (i % 4) * 8);
+    w[len >> 2] |= 0x80 << (24 - (len % 4) * 8);
+    w[nPalabras - 2] = Math.floor(len / 0x20000000);
+    w[nPalabras - 1] = (len * 8) >>> 0;
+    let h0 = 0x67452301, h1 = 0xEFCDAB89, h2 = 0x98BADCFE, h3 = 0x10325476, h4 = 0xC3D2E1F0;
+    const W = new Int32Array(80);
+    for (let off = 0; off < nPalabras; off += 16) {
+        for (let t = 0; t < 16; t++) W[t] = w[off + t];
+        for (let t = 16; t < 80; t++) { const x = W[t - 3] ^ W[t - 8] ^ W[t - 14] ^ W[t - 16]; W[t] = (x << 1) | (x >>> 31); }
+        let a = h0, b = h1, c = h2, d = h3, e = h4;
+        for (let t = 0; t < 80; t++) {
+            let f, k;
+            if (t < 20) { f = (b & c) | (~b & d); k = 0x5A827999; }
+            else if (t < 40) { f = b ^ c ^ d; k = 0x6ED9EBA1; }
+            else if (t < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDC; }
+            else { f = b ^ c ^ d; k = 0xCA62C1D6; }
+            const tmp = (((a << 5) | (a >>> 27)) + f + e + k + W[t]) | 0;
+            e = d; d = c; c = (b << 30) | (b >>> 2); b = a; a = tmp;
+        }
+        h0 = (h0 + a) | 0; h1 = (h1 + b) | 0; h2 = (h2 + c) | 0; h3 = (h3 + d) | 0; h4 = (h4 + e) | 0;
+    }
+    return [h0, h1, h2, h3, h4].map(function (h) { return ('00000000' + (h >>> 0).toString(16)).slice(-8); }).join('');
+}
+
+/* Al cargar: la vista que se usó la última vez (la primera vez, carpetas). */
+document.addEventListener('DOMContentLoaded', function () {
+    const sec = document.getElementById('gcPrincipal');
+    /* Desde la ficha de una persona en Usuarios se llega con ?carpeta=ID: se
+       abre directo esa carpeta. */
+    const pedida = Number(new URLSearchParams(location.search).get('carpeta') || 0);
+    if (pedida && gcExpCarpeta(pedida)) {
+        gcExpAbierta = pedida;
+        gcVista('carpetas');
+        return;
+    }
+    gcVista(sec ? sec.dataset.vista : 'carpetas');
+});
+
+function gcTipoPapel(boton) {
+    gcTipoPapelActivo = boton.dataset.tipo || '';
+    document.querySelectorAll('#gcPapelesTipos button').forEach(function (b) {
+        b.classList.toggle('activo', b === boton);
+    });
+    gcFiltrarPapeles();
+}
+
+/* Sin tildes y en minúscula, para que "cotizacion" encuentre "cotización". */
+function gcSinTildes(txt) {
+    return String(txt || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+function gcFiltrarPapeles() {
+    const busca = gcSinTildes(document.getElementById('gcPapelesBusca').value);
+    const cuerpo = document.getElementById('gcPapelesCuerpo');
+    const vacio = document.getElementById('gcPapelesVacio');
+    if (!cuerpo) return;
+
+    const encontrados = GC_PAPELES.filter(function (p) {
+        /* "La que se compró" es un subconjunto de las cotizaciones, no otro tipo. */
+        if (gcTipoPapelActivo === 'cot' && p.clase !== 'cot' && p.clase !== 'elegida') return false;
+        if (gcTipoPapelActivo !== '' && gcTipoPapelActivo !== 'cot' && p.clase !== gcTipoPapelActivo) return false;
+        if (busca === '') return true;
+        const heno = gcSinTildes([p.tipo, p.proveedor, p.producto, p.usuario, p.cot_numero, p.fecha, p.nombre].join(' '));
+        return heno.indexOf(busca) !== -1;
+    });
+
+    cuerpo.innerHTML = encontrados.map(function (p) {
+        const abrible = String(p.link || '') !== '';
+        return '<tr class="' + (abrible ? 'abrible' : '') + '"' +
+                   (abrible ? ' onclick="window.open(\'' + p.link + '\', \'_blank\')"' : '') + '>' +
+            '<td><span class="gc-tipo-papel ' + p.clase + '">' + gcEsc(p.tipo) + '</span></td>' +
+            '<td><b>' + gcEsc(p.proveedor || '—') + '</b>' +
+                (p.cot_numero ? '<br><span class="gc-nota">N° ' + gcEsc(p.cot_numero) + '</span>' : '') + '</td>' +
+            '<td>' + gcEsc(p.producto || '—') + '</td>' +
+            '<td>' + gcEsc(gcFechaCorta(p.fecha)) + '</td>' +
+            '<td>' + gcEsc(p.usuario || '—') + '</td>' +
+            '<td class="der">' + (abrible
+                ? '<span class="gc-papel-abrir"><i class="fas fa-file-pdf"></i> Abrir</span>'
+                : '<span class="gc-papel-sin">sin archivo</span>') + '</td>' +
+            '</tr>';
+    }).join('');
+
+    if (vacio) vacio.hidden = encontrados.length > 0;
+
+    const cuenta = document.getElementById('gcPapelesCuenta');
+    if (cuenta) {
+        const total = GC_PAPELES.length;
+        cuenta.textContent = encontrados.length === total
+            ? total + (total === 1 ? ' papel guardado' : ' papeles guardados')
+            : encontrados.length + ' de ' + total;
+    }
+}
+
+/* 2026-09-04 se lee mejor como 04-09-2026. */
+function gcFechaCorta(f) {
+    const m = String(f || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? (m[3] + '-' + m[2] + '-' + m[1]) : (f || '');
+}
+
+document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    const caja = document.getElementById('gcPapeles');
+    if (caja && caja.classList.contains('abierto')) gcCerrarPapeles();
+});
+let gcgProds = 0;
+
+function gcAbrirGuiado() {
+    const caja = document.getElementById('gcGuiado');
+    if (!caja) return;
+
+    /* Todo en blanco: la ventana se reusa. */
+    document.getElementById('gcGuiadoCot').value = '';
+    document.getElementById('gcGuiadoOc').value = '';
+    document.getElementById('gcgProveedor').value = '';
+    document.getElementById('gcgNumero').value = '';
+    document.getElementById('gcgFecha').value = new Date().toISOString().slice(0, 10);
+    document.getElementById('gcgMotivo').value = '';
+    document.getElementById('gcgBodega').checked = true;
+    document.getElementById('gcgProductos').innerHTML = '';
+    document.getElementById('gcSoltarCot').className = 'gc-soltar-cot';
+    document.getElementById('gcSoltarCotTexto').textContent = 'Elegir el PDF de la cotización';
+    document.getElementById('gcSoltarOc').className = 'gc-soltar-chico';
+    document.getElementById('gcSoltarOcTexto').textContent = 'Elegir el PDF';
+    const aviso = document.getElementById('gcGuiadoAvisoCot');
+    aviso.hidden = true;
+    aviso.className = 'gc-aviso-cot';
+
+    gcgProds = 0;
+    gcgAgregarProducto();
+
+    caja.classList.add('abierto');
+    caja.setAttribute('aria-hidden', 'false');
+}
+
+function gcCerrarGuiado() {
+    const caja = document.getElementById('gcGuiado');
+    if (!caja) return;
+    caja.classList.remove('abierto');
+    caja.setAttribute('aria-hidden', 'true');
+}
+
+/* Un bloque por producto: es lo que se convierte en una fila de la grilla. */
+function gcgAgregarProducto(datos) {
+    const cont = document.getElementById('gcgProductos');
+    if (!cont) return null;
+    const d = datos || {};
+    const i = gcgProds++;
+
+    const caja = document.createElement('div');
+    caja.className = 'gc-producto';
+    caja.dataset.prod = String(i);
+    caja.innerHTML =
+        '<button type="button" class="gc-producto-quitar" onclick="gcgQuitarProducto(this)" title="Sacar este producto">&times;</button>' +
+        '<div class="gc-ancho">' +
+            '<label>Qué es</label>' +
+            '<input type="text" class="form-control gcg-producto" maxlength="255" placeholder="Notebook Lenovo V14 16GB 512GB" value="' + gcEsc(d.descripcion || '') + '">' +
+        '</div>' +
+        '<div>' +
+            '<label>Categoría</label>' +
+            '<input type="text" class="form-control gcg-categoria" list="gcCategorias" maxlength="60" placeholder="Notebook" value="' + gcEsc(d.categoria || '') + '">' +
+        '</div>' +
+        '<div>' +
+            '<label>Cantidad</label>' +
+            '<input type="text" class="form-control gcg-cantidad" inputmode="numeric" value="' + gcEsc(String(d.cantidad || 1)) + '">' +
+        '</div>' +
+        '<div>' +
+            '<label>Precio neto total</label>' +
+            '<input type="text" class="form-control gcg-precio" inputmode="numeric" placeholder="759.900" oninput="gcFormatearMiles(this)" value="' + gcEsc(d.precio || '') + '">' +
+        '</div>' +
+        '<div class="gc-ancho">' +
+            '<label>Para quién es</label>' +
+            '<input type="text" class="form-control gcg-usuario" maxlength="180" placeholder="Nombre de la persona, o el área" value="' + gcEsc(d.usuario || '') + '">' +
+        '</div>';
+
+    cont.appendChild(caja);
+    gcgPintarResumen();
+    return caja;
+}
+
+function gcgQuitarProducto(boton) {
+    const caja = boton.closest('.gc-producto');
+    if (!caja) return;
+    if (document.querySelectorAll('#gcgProductos .gc-producto').length <= 1) {
+        /* Siempre queda uno: sin producto no hay compra que registrar. */
+        caja.querySelectorAll('input').forEach(function (i) { i.value = ''; });
+        return;
+    }
+    caja.remove();
+    gcgPintarResumen();
+}
+
+/* Abajo se dice cuantas compras van a quedar y por cuanto: es la unica cuenta
+   que hay que revisar antes de apretar. */
+function gcgPintarResumen() {
+    const cajas = document.querySelectorAll('#gcgProductos .gc-producto');
+    let cuantas = 0;
+    let total = 0;
+    cajas.forEach(function (c) {
+        const prod = (c.querySelector('.gcg-producto') || {}).value || '';
+        if (String(prod).trim() === '') return;
+        cuantas++;
+        total += gcNumeroDeTexto((c.querySelector('.gcg-precio') || {}).value || '');
+    });
+    const el = document.getElementById('gcgResumen');
+    if (!el) return;
+    if (cuantas === 0) {
+        el.textContent = 'Escribe al menos un producto.';
+        return;
+    }
+    el.textContent = cuantas + (cuantas === 1 ? ' compra' : ' compras')
+        + (total > 0 ? ' · $' + gcMiles(String(Math.round(total))) + ' neto' : '');
+}
+
+/* "759.900" o "$759.900" pasa a 759900. */
+function gcNumeroDeTexto(txt) {
+    const limpio = String(txt || '').replace(/[^0-9]/g, '');
+    return limpio === '' ? 0 : parseInt(limpio, 10);
+}
+
+/* El PDF de la cotizacion: lo lee el mismo analizador de siempre. */
+function gcGuiadoLeerCot(input) {
+    const archivo = input.files && input.files[0];
+    const marca = document.getElementById('gcSoltarCot');
+    const texto = document.getElementById('gcSoltarCotTexto');
+    const aviso = document.getElementById('gcGuiadoAvisoCot');
+
+    if (!archivo) return;
+    if (!/\.pdf$/i.test(archivo.name)) {
+        input.value = '';
+        gcgAviso('De una imagen no se puede sacar el texto. Escribe los datos a mano.', true);
+        return;
+    }
+
+    marca.className = 'gc-soltar-cot leyendo';
+    texto.textContent = 'Leyendo ' + archivo.name + '…';
+    aviso.hidden = true;
+
+    const cuerpo = new FormData();
+    cuerpo.append('archivo', archivo);
+
+    fetch('analizar_cotizacion.php', { method: 'POST', body: cuerpo, cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+            if (!res || !res.ok) {
+                marca.className = 'gc-soltar-cot listo';
+                texto.textContent = archivo.name;
+                gcgAviso((res && res.error) ? res.error : 'No se pudo leer el PDF. Escribe los datos a mano — el archivo igual queda guardado.', true);
+                return;
+            }
+            gcgVolcar(res, archivo.name);
+            marca.className = 'gc-soltar-cot listo';
+            texto.textContent = archivo.name;
+        })
+        .catch(function () {
+            marca.className = 'gc-soltar-cot listo';
+            texto.textContent = archivo.name;
+            gcgAviso('No se pudo leer el PDF. Escribe los datos a mano — el archivo igual queda guardado.', true);
+        });
+}
+
+function gcgAviso(txt, malo) {
+    const aviso = document.getElementById('gcGuiadoAvisoCot');
+    if (!aviso) return;
+    aviso.textContent = txt;
+    aviso.className = 'gc-aviso-cot' + (malo ? ' malo' : '');
+    aviso.hidden = false;
+}
+
+/* Lo que se leyo del PDF pasa a los campos. Se reusa lo que ya existia para
+   sacar el proveedor y para adivinar la categoria. */
+function gcgVolcar(res, nombreArchivo) {
+    const d = res.datos || {};
+    const items = Array.isArray(d.items) ? d.items : [];
+    const puestos = [];
+    const faltaron = [];
+
+    const quien = gcProveedorDeLaCotizacion(d, nombreArchivo);
+    if (quien.nombre) {
+        document.getElementById('gcgProveedor').value = quien.nombre;
+        puestos.push('proveedor');
+    } else {
+        faltaron.push('el proveedor');
+    }
+    if (d.folio) {
+        document.getElementById('gcgNumero').value = d.folio;
+        puestos.push('N° de cotización');
+    } else {
+        faltaron.push('el N° de cotización');
+    }
+    if (d.fecha) {
+        document.getElementById('gcgFecha').value = d.fecha;
+        puestos.push('fecha');
+    } else {
+        faltaron.push('la fecha');
+    }
+
+    if (items.length) {
+        document.getElementById('gcgProductos').innerHTML = '';
+        gcgProds = 0;
+        items.forEach(function (item) {
+            const leido = parseInt(item.precio, 10);
+            gcgAgregarProducto({
+                descripcion: item.descripcion || '',
+                categoria: gcCategoriaDeProducto(item.descripcion || ''),
+                cantidad: Math.max(1, parseInt(item.cantidad, 10) || 1),
+                precio: (!isNaN(leido) && leido > 0) ? gcMiles(String(leido)) : ''
+            });
+        });
+        puestos.push(items.length === 1 ? '1 producto' : items.length + ' productos');
+    } else {
+        faltaron.push('los productos');
+    }
+
+    let txt = puestos.length ? 'Se llenó: ' + puestos.join(', ') + '.' : '';
+    if (faltaron.length) txt += (txt ? ' ' : '') + 'Falta escribir a mano: ' + faltaron.join(', ') + '.';
+    gcgAviso(txt || 'El PDF quedó cargado, pero no se pudo sacar ningún dato.', faltaron.length > 0);
+    gcgPintarResumen();
+}
+
+function gcGuiadoMarcarOc(input) {
+    const archivo = input.files && input.files[0];
+    const marca = document.getElementById('gcSoltarOc');
+    const texto = document.getElementById('gcSoltarOcTexto');
+    if (!archivo) {
+        marca.className = 'gc-soltar-chico';
+        texto.textContent = 'Elegir el PDF';
+        return;
+    }
+    marca.className = 'gc-soltar-chico listo';
+    texto.textContent = archivo.name;
+}
+
+/*
+   REGISTRAR
+
+   Se crea una fila de la grilla por producto, se le escriben los datos y se
+   manda el formulario de siempre. Los PDF se pasan con DataTransfer al campo de
+   archivo de la fila, que es como ya viajaban.
+*/
+function gcgRegistrar() {
+    const proveedor = document.getElementById('gcgProveedor').value.trim();
+    const numero = document.getElementById('gcgNumero').value.trim();
+    const fecha = document.getElementById('gcgFecha').value;
+    const motivo = document.getElementById('gcgMotivo').value.trim();
+    const aBodega = document.getElementById('gcgBodega').checked;
+
+    const cajas = Array.prototype.slice.call(document.querySelectorAll('#gcgProductos .gc-producto'));
+    const conProducto = cajas.filter(function (c) {
+        return String((c.querySelector('.gcg-producto') || {}).value || '').trim() !== '';
+    });
+
+    if (!conProducto.length) {
+        gcgAviso('Falta escribir qué se compró.', true);
+        document.querySelector('#gcgProductos .gcg-producto')?.focus();
+        return;
+    }
+    if (!fecha) {
+        gcgAviso('Falta la fecha de la compra.', true);
+        document.getElementById('gcgFecha').focus();
+        return;
+    }
+
+    const cotInput = document.getElementById('gcGuiadoCot');
+    const ocInput = document.getElementById('gcGuiadoOc');
+    const cotArchivo = cotInput.files && cotInput.files[0];
+    const ocArchivo = ocInput.files && ocInput.files[0];
+
+    const vacio = document.querySelector('.gc-vacio');
+    if (vacio) vacio.style.display = 'none';
+
+    /* El PDF se manda UNA vez y el servidor lo cuelga a todas las compras de la
+       misma cotizacion, igual que ya hacia con la de la grilla. */
+    let primera = true;
+
+    conProducto.forEach(function (caja) {
+        const fila = gcNuevaFilaDesdeMolde(null);
+        if (!fila) return;
+
+        const poner = function (prefijo, valor) {
+            const campo = fila.querySelector('[name^="' + prefijo + '"]');
+            if (campo) campo.value = valor;
+        };
+
+        poner('fila_fecha', fecha);
+        poner('fila_numero', numero);
+        poner('fila_proveedor', proveedor);
+        poner('fila_categoria', (caja.querySelector('.gcg-categoria') || {}).value || '');
+        poner('fila_producto', (caja.querySelector('.gcg-producto') || {}).value || '');
+        poner('fila_cantidad', (caja.querySelector('.gcg-cantidad') || {}).value || '1');
+        poner('fila_precio', (caja.querySelector('.gcg-precio') || {}).value || '');
+        poner('fila_usuario', (caja.querySelector('.gcg-usuario') || {}).value || '');
+
+        /* El motivo viaja escondido con la fila: el campo no existe en el molde
+           porque en la grilla no se pide, así que se agrega acá. */
+        if (motivo !== '') {
+            const idx = gcIndiceDeFila(fila);
+            const oculto = document.createElement('input');
+            oculto.type = 'hidden';
+            oculto.name = 'fila_motivo[' + idx + ']';
+            oculto.value = motivo;
+            fila.querySelector('td').appendChild(oculto);
+        }
+
+        if (primera) {
+            if (cotArchivo) gcgPasarArchivo(fila, 'fila_cotizacion', cotArchivo);
+            if (ocArchivo) gcgPonerOc(fila, ocArchivo);
+            primera = false;
+        }
+    });
+
+    gcCerrarGuiado();
+
+    /* Y se guarda con la misma función del botón de siempre. La casilla del paso
+       5 reemplaza al diálogo de "dónde guardar" que salía después de apretar. */
+    gcGuardarCon(aBodega ? 'ambos' : 'solo_compras');
+}
+
+/* El índice que el molde le puso a los name de esta fila. */
+function gcIndiceDeFila(fila) {
+    const campo = fila.querySelector('[name^="fila_id"]');
+    if (!campo) return 0;
+    const m = String(campo.name).match(/\[(\d+)\]/);
+    return m ? m[1] : 0;
+}
+
+/* Mete un File en el input de archivo de la fila. */
+function gcgPasarArchivo(fila, prefijo, archivo) {
+    const campo = fila.querySelector('input[type=file][name^="' + prefijo + '"]');
+    if (!campo || typeof DataTransfer === 'undefined') return false;
+    try {
+        const dt = new DataTransfer();
+        dt.items.add(archivo);
+        campo.files = dt.files;
+        const marca = campo.closest('.gc-leer-cot');
+        if (marca) gcMarcarCotizacionLista(marca, archivo.name);
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
+/* La OC no está en el molde: se le agrega su campo a la fila. */
+function gcgPonerOc(fila, archivo) {
+    if (typeof DataTransfer === 'undefined') return false;
+    const idx = gcIndiceDeFila(fila);
+    const campo = document.createElement('input');
+    campo.type = 'file';
+    campo.name = 'fila_oc[' + idx + ']';
+    campo.style.display = 'none';
+    fila.querySelector('td').appendChild(campo);
+    try {
+        const dt = new DataTransfer();
+        dt.items.add(archivo);
+        campo.files = dt.files;
+        return true;
+    } catch (e) {
+        campo.remove();
+        return false;
+    }
+}
+
+/* El resumen del pie se actualiza mientras se escribe. */
+document.addEventListener('input', function (e) {
+    if (!e.target.closest || !e.target.closest('#gcgProductos')) return;
+    gcgPintarResumen();
+});
+
+/* Esc cierra la ventana. */
+document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    const caja = document.getElementById('gcGuiado');
+    if (caja && caja.classList.contains('abierto')) gcCerrarGuiado();
+});
 function gcAgregarFila() {
     const fila = gcNuevaFilaDesdeMolde(null);
     if (!fila) return;
@@ -3188,7 +5463,6 @@ function gcCerrarTablero(){
 /* Se abre solo cuando la página vuelve de guardar algo del tablero. */
 if (location.hash === '#tablero-compras') gcAbrirTablero();
 
-
 /* =========================================================
    DE "POR COMPRAR" A LA COMPRA DE VERDAD
 
@@ -3285,7 +5559,6 @@ function gcRegistrarDesdeTablero(titulo, para, detalle) {
 
     if (typeof gcMarcarCambios === 'function') gcMarcarCambios();
 }
-
 
 /* =========================================================
    EL SELECTOR DE ESTADO DEL TABLERO DE COMPRAS

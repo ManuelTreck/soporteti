@@ -1901,6 +1901,28 @@ $mac_inicial = normalizarMacEquipo($_GET['mac'] ?? '');
         }
         .list-header h2 { margin:0; font-size:22px; text-transform:uppercase; font-weight:900; }
         .list-header p { margin:4px 0 0; color:#555; font-size:13px; }
+        .list-header-acciones { flex:0 0 auto; display:flex; align-items:center; gap:8px; }
+        /* Verde como el de los listados de usuarios, y del mismo alto que el
+           boton negro que tiene al lado. */
+        .btn-excel-equipos {
+            flex:0 0 auto;
+            height:36px;
+            border:1px solid #b7e0c2;
+            border-radius:8px;
+            background:#fff;
+            color:#198754;
+            font-family:inherit;
+            font-size:11.5px;
+            font-weight:900;
+            text-transform:uppercase;
+            letter-spacing:.3px;
+            padding:0 15px;
+            cursor:pointer;
+            display:inline-flex;
+            align-items:center;
+            gap:8px;
+        }
+        .btn-excel-equipos:hover { background:#198754; color:#fff; border-color:#198754; }
         .filters-top {
             display:grid;
             grid-template-columns:minmax(420px, 1fr) 180px auto;
@@ -3340,9 +3362,16 @@ body:not(.embed-equipo) .page.pagina-con-maestro { height: 100vh !important; }
                                 : 'Vista de consulta de los equipos registrados.' ?></p>
                     </div>
                     <?php if ($esAdminModulo): ?>
-                        <button type="button" class="btn-nuevo-equipo" onclick="nuevaFichaEquipo()">
-                            <i class="fas fa-plus"></i> Nuevo equipo
-                        </button>
+                        <?php /* Los dos botones de la cabecera. El de Excel abre la ventana
+                                 con los filtros: estado, sucursal y fechas de compra. */ ?>
+                        <div class="list-header-acciones">
+                            <button type="button" class="btn-excel-equipos" onclick="abrirExportarExcel()">
+                                <i class="fas fa-file-excel"></i> Excel
+                            </button>
+                            <button type="button" class="btn-nuevo-equipo" onclick="nuevaFichaEquipo()">
+                                <i class="fas fa-plus"></i> Nuevo equipo
+                            </button>
+                        </div>
                     <?php endif; ?>
                 </div>
 

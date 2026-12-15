@@ -206,7 +206,6 @@ function sidebarActivo($archivo) {
        <a href="camaras.php" class="<?= sidebarActivo('camaras.php') ?>"><i class="fas fa-video"></i> Camaras</a>
        <a href="impresoras.php" class="<?= sidebarActivo('impresoras.php') ?>"><i class="fas fa-print"></i> Impresoras</a>
        <a href="contratos.php" class="<?= sidebarActivo('contratos.php') ?>"><i class="fas fa-file-contract"></i> Contratos / Accesos</a>
-        <a href="compras.php" class="<?= sidebarActivo('compras.php') ?>"><i class="fas fa-cart-shopping"></i> Control de Facturas/Compras</a>
         <?php /* Entra directo al historial mensual, que es donde se cargan los
                  contadores. Antes había que pasar por el botón "Historial" de la
                  pantalla de impresoras. */ ?>
@@ -299,6 +298,7 @@ function sidebarActivo($archivo) {
                 'equipos'    => ['Equipos / PC', 'fa-desktop'],
                 'impresoras' => ['Impresoras', 'fa-print'],
                 'remotos'    => ['Remotos', 'fa-laptop-code'],
+                'anexos'     => ['Anexos', 'fa-phone'],
                 'chips'      => ['Chips', 'fa-sim-card'],
                 'camaras'    => ['Cámaras', 'fa-video'],
                 'redes'      => ['Red', 'fa-network-wired'],
@@ -327,6 +327,7 @@ function sidebarActivo($archivo) {
         <a href="ver_contadores.php" class="<?= sidebarActivo('ver_contadores.php') ?>"><i class="fas fa-calendar-alt"></i> Cargar contadores</a>
         <a href="gestion_compras.php" class="<?= sidebarActivo('gestion_compras.php') ?>"><i class="fas fa-clipboard-list"></i> Gestión de compras</a>
         <a href="papelera.php" class="<?= sidebarActivo('papelera.php') ?>"><i class="fas fa-trash-can"></i> Papelera</a>
+        <a href="compras.php" class="<?= sidebarActivo('compras.php') ?>"><i class="fas fa-cart-shopping"></i> Control de Facturas/Compras</a>
     </nav>
 
     <div class="sidebar-footer">
